@@ -17,3 +17,6 @@ __pycache__/
 !/data/processed/.gitkeep
 /models/*
 !/models/.gitkeep
+*.egg-info/
+
+.idea/
