@@ -1,0 +1,138 @@
+# Theme AirGuard: chép từ "Cairn Lab" (streamlit/demos, forecasting-app), đổi sang tông xanh.
+# Ba màu đầu của chartCategoricalColors là màu cố định của PM2.5, NO₂, O₃;
+# orangeColor, violetColor, greenColor là cùng ba màu đó cho thẻ số.
+
+[theme]
+font = "'Plus Jakarta Sans':https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200..800&display=swap"
+headingFont = "'Fraunces':https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..800&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@100..800&display=swap"
+baseFontSize = 14
+baseFontWeight = 400
+codeFontSize = "13px"
+headingFontSizes = ["34px", "22px", "17px", "15px", "14px", "12px"]
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+metricValueFontSize = "1.85rem"
+metricValueFontWeight = 600
+baseRadius = "large"
+buttonRadius = "full"
+showWidgetBorder = true
+showSidebarBorder = false
+linkUnderline = false
+paddingTop = "1rem"
+paddingBottom = "3rem"
+
+[theme.sidebar]
+paddingTop = "1rem"
+paddingBottom = "1.5rem"
+
+[theme.light]
+primaryColor = "#12705F"
+backgroundColor = "#F7FAF8"
+secondaryBackgroundColor = "#E9F0EC"
+codeBackgroundColor = "#E9F0EC"
+textColor = "#14201B"
+linkColor = "#12705F"
+borderColor = "#D5E0DA"
+codeTextColor = "#3A4A43"
+blueColor = "#4A63C9"
+greenColor = "#16806D"
+yellowColor = "#9A6A00"
+orangeColor = "#B85A1E"
+redColor = "#B91C1C"
+violetColor = "#4F62C8"
+grayColor = "#66756E"
+dataframeBorderColor = "#D5E0DA"
+dataframeHeaderBackgroundColor = "#EEF4F1"
+dataframeHeaderTextColor = "#4C5C55"
+chartCategoricalColors = [
+    "#B85A1E",
+    "#4F62C8",
+    "#16806D",
+    "#9A6A00",
+    "#B0407A",
+    "#2F7FA8",
+    "#5E8A1E",
+    "#7C5CC4",
+]
+chartSequentialColors = [
+    "#E6F4F0",
+    "#CBE8E0",
+    "#A9D9CD",
+    "#82C7B7",
+    "#5BB3A0",
+    "#38A08A",
+    "#1F8A75",
+    "#12705F",
+    "#0C574A",
+    "#073F36",
+]
+
+[theme.dark]
+primaryColor = "#3FB59B"
+backgroundColor = "#111513"
+secondaryBackgroundColor = "#1F2522"
+codeBackgroundColor = "#1F2522"
+textColor = "#EEF3F0"
+linkColor = "#5CC4AB"
+borderColor = "#2B332F"
+codeTextColor = "#C9D3CE"
+blueColor = "#8FA5EF"
+greenColor = "#5CC4AB"
+yellowColor = "#EDB03C"
+orangeColor = "#E8935A"
+redColor = "#EF6A5A"
+violetColor = "#8FA5EF"
+grayColor = "#8F9C96"
+dataframeBorderColor = "#2B332F"
+dataframeHeaderBackgroundColor = "#171C19"
+dataframeHeaderTextColor = "#A5B1AB"
+chartCategoricalColors = [
+    "#E8935A",
+    "#8FA5EF",
+    "#5CC4AB",
+    "#EDB03C",
+    "#E07FAE",
+    "#5FB3DA",
+    "#9CC25A",
+    "#B39AF0",
+]
+chartSequentialColors = [
+    "#073F36",
+    "#0C574A",
+    "#12705F",
+    "#1F8A75",
+    "#38A08A",
+    "#5BB3A0",
+    "#82C7B7",
+    "#A9D9CD",
+    "#CBE8E0",
+    "#E6F4F0",
+]
+
+[theme.light.sidebar]
+backgroundColor = "#EDF3F0"
+secondaryBackgroundColor = "#DFE9E4"
+codeBackgroundColor = "#DFE9E4"
+textColor = "#14201B"
+borderColor = "#D5E0DA"
+primaryColor = "#12705F"
+linkColor = "#12705F"
+
+[theme.dark.sidebar]
+backgroundColor = "#1A1E1B"
+secondaryBackgroundColor = "#252B28"
+codeBackgroundColor = "#252B28"
+textColor = "#EEF3F0"
+borderColor = "#2B332F"
+primaryColor = "#3FB59B"
+linkColor = "#5CC4AB"
+
+[global]
+# Nút Đặt lại và Phát lại gán giá trị cho widget qua callback; tắt cảnh báo của Streamlit về việc này.
+disableWidgetStateDuplicationWarning = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"
