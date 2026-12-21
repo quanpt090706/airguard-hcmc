@@ -1,51 +1,132 @@
+<div align="center">
+
 # AirGuard HCMC
 
-Đồ án Machine Learning dự báo nồng độ **PM2.5, NO₂ và O₃ tại TP.HCM** trước **1, 3, 6, 12 và 24 giờ** từ dữ liệu quan trắc và thời tiết. Mỗi lần dự báo tại một trạm cho 15 giá trị, tương ứng với 3 chất và 5 mốc thời gian.
+**Dự báo PM2.5, NO₂ và O₃ tại 6 trạm quan trắc ở TP.HCM.**
 
-Ở mỗi mốc, nhóm sẽ so sánh **một Random Forest dự báo đồng thời ba chất (Multitask)** với **ba Random Forest dự báo riêng từng chất (Single-task)**. Khi dự báo xa hơn, việc học chung giúp cải thiện độ chính xác cho chất nào?
+Đồ án môn Machine Learning. Từ 24 giờ gần nhất của số đo tại trạm và dữ liệu thời tiết, hệ thống dự báo ba chất ô nhiễm ở các mốc **1, 6 và 24 giờ**, kèm khoảng dao động và cảnh báo số đo bất thường.
 
-## Nguồn dữ liệu
+![Python](https://img.shields.io/badge/Python-3.12-3776ab?logo=python&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-ff4b4b?logo=streamlit&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-Random%20Forest-f7931e?logo=scikitlearn&logoColor=white)
+![pandas](https://img.shields.io/badge/pandas-X%E1%BB%AD%20l%C3%BD%20d%E1%BB%AF%20li%E1%BB%87u-150458?logo=pandas&logoColor=white)
 
-- **[HealthyAir](https://data.mendeley.com/datasets/pk6tzrjks8/1)** cung cấp số đo chất lượng không khí tại TP.HCM. [CSV gốc](data/raw/healthyair/Air_Quality_Ho_Chi_Minh_City.csv) được giữ nguyên từ phiên bản 1 của Rajnish Rakholia, Quan Le, Bang Ho, Khue Vu và Ricardo Simon (2022), Mendeley Data, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- **[Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api)** cung cấp dữ liệu thời tiết lịch sử. Thành viên 1 sẽ viết script tải dữ liệu theo tọa độ và thời gian quan trắc của từng trạm, lưu vào `data/raw/open_meteo/`.
+</div>
 
-## Quy trình dự kiến
+| Thành viên | Mã số sinh viên | Phụ trách |
+| --- | --- | --- |
+| _(điền tên)_ | _(điền MSSV)_ | 1 · Dữ liệu và mô hình cơ sở |
+| _(điền tên)_ | _(điền MSSV)_ | 2 · Mô hình cây và học đa nhiệm |
+| _(điền tên)_ | _(điền MSSV)_ | 3 · Hồi quy, đánh giá và dashboard |
 
-```mermaid
-flowchart TD
-    A["Thu thập và khám phá dữ liệu"] --> B["Làm sạch và ghép theo trạm, giờ"]
-    B --> C["Tạo đặc trưng, nhãn cho 5 mốc và chia tập theo thời gian"]
-    C --> D["Dự báo duy trì và hồi quy tuyến tính"]
-    C --> E["Cây quyết định và Random Forest đơn nhiệm, đa nhiệm"]
-    D --> F["Đánh giá theo từng chất và mốc dự báo"]
-    E --> F
-    F --> G["Phân tích sai số và xây dựng dashboard"]
-```
+## Mục lục
 
-Nhóm sẽ kiểm tra toàn bộ quy trình ở mốc 1 giờ trước khi mở rộng sang bốn mốc còn lại. Với mỗi chất và mỗi mốc, nhóm so sánh **MAE, RMSE và R²** trên cùng mẫu kiểm thử. Mốc đối chiếu là dự báo giữ nguyên số đo hiện tại.
+- [Tổng quan](#tổng-quan)
+- [Trạng thái](#trạng-thái)
+- [Bắt đầu nhanh](#bắt-đầu-nhanh)
+- [Kiến trúc](#kiến-trúc)
+- [Công nghệ](#công-nghệ)
+- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+- [Kiểm thử](#kiểm-thử)
+- [Tài liệu](#tài-liệu)
+- [Nguồn dữ liệu](#nguồn-dữ-liệu)
 
-## Phân công dự kiến
+## Tổng quan
 
-| Thành viên | Công việc |
-|---|---|
-| 1 · Dữ liệu và mô hình cơ sở | Thu thập, khám phá, làm sạch và ghép dữ liệu. Tạo đặc trưng và nhãn cho 5 mốc, chia tập theo thời gian. Triển khai dự báo duy trì và Linear Regression. |
-| 2 · Mô hình cây và học đa nhiệm | Huấn luyện và tinh chỉnh Decision Tree, Random Forest. So sánh học riêng với học chung ở từng mốc và phân tích mức độ quan trọng của đặc trưng. |
-| 3 · Hồi quy và trực quan hóa | Huấn luyện Ridge và Lasso, chọn hệ số điều chuẩn và phân tích tác động của L2 và L1. Tổng hợp kết quả, phân tích sai số theo trạm và thời gian, xây dựng dashboard. |
+Mỗi lần dự báo cho một trạm gồm **9 giá trị**: 3 chất × 3 mốc. Đồ án so sánh, tại mỗi mốc, **một Random Forest đa nhiệm** dự báo đồng thời ba chất với **ba Random Forest đơn nhiệm**, mỗi model một chất. Câu hỏi cần trả lời: khi dự báo càng xa, học chung giúp giảm sai số cho chất nào?
 
-Cả nhóm thống nhất định dạng dữ liệu, cách chia tập và tiêu chí đánh giá. Mỗi thành viên kiểm thử và đánh giá mô hình mình phụ trách ở cả 5 mốc, viết báo cáo cho phần của mình.
+![Màn hình Dự báo: ba thẻ nồng độ, biểu đồ 24 giờ qua kèm dự báo và phần tóm tắt](docs/assets/man-hinh/01-du-bao.png)
 
+| Màn hình | Dùng để |
+| --- | --- |
+| **1. Dự báo** | Chọn trạm, thời điểm và mốc để xem dự báo ba chất, khoảng dao động 80% và cảnh báo số đo. |
+| **2. Phát lại** | Cho dữ liệu cũ chạy từng giờ, so dự báo với số thật và xem sai số tích lũy. |
+| **3. So sánh model** | So MAE, RMSE, R² giữa các model và mức học chung tốt hơn học riêng. |
+| **4. Thử tay** | Đổi điều kiện giả định để xem dự báo phản ứng ra sao. |
 
-## Chạy giao diện
+Ảnh và chức năng đánh số của từng màn hình: [docs/01_man_hinh_va_chuc_nang.md](docs/01_man_hinh_va_chuc_nang.md).
 
-Chạy trên Windows bằng PowerShell, từ thư mục gốc của repo:
+## Trạng thái
+
+- **Dashboard** đã chạy được, nhưng mọi con số hiện là **số liệu minh họa** do `app/utils/mock.py` tạo ra, chưa phải kết quả của model.
+- **Backend** trong `src/airguard/` mới có khung hàm và mô tả đầu vào, đầu ra. Mỗi thành viên viết phần của mình rồi cập nhật [docs/02](docs/02_kien_truc_va_du_lieu.md).
+- Khi có kết quả thật, chỉ cần sửa `app/utils/data.py`, các trang giữ nguyên. Xem [cách gắn dữ liệu thật](docs/02_kien_truc_va_du_lieu.md#26-gắn-kết-quả-thật-vào-dashboard).
+
+## Bắt đầu nhanh
+
+Cần **Python 3.12** và [uv](https://docs.astral.sh/uv/). Mở PowerShell tại thư mục gốc:
 
 ```powershell
 uv venv --python 3.12 .venv
 uv pip install -e ".[app,dev]"
-.venv\Scripts\python -m streamlit run app/streamlit_app.py
-.venv\Scripts\python -m pytest
 ```
 
-Các con số trên giao diện hiện là **minh họa**, chưa phải kết quả thật của model. Cấu trúc thư mục, luồng dữ liệu và việc cần làm tiếp xem [docs/architecture.md](docs/architecture.md).
+| Lệnh | Mục đích |
+| --- | --- |
+| `.venv\Scripts\python -m streamlit run app/streamlit_app.py` | Chạy dashboard, rồi mở http://localhost:8501 |
+| `.venv\Scripts\python -m streamlit run app/streamlit_app.py --server.port 8521` | Chạy ở cổng khác khi 8501 đang bận |
+| `.venv\Scripts\python -m pytest -q` | Chạy kiểm thử |
 
-Giao diện dựa trên forecasting-app trong [streamlit/demos](https://github.com/streamlit/demos) (repo này không có file giấy phép).
+## Kiến trúc
+
+![Luồng dữ liệu từ HealthyAir và Open-Meteo qua xử lý, đặc trưng, huấn luyện, đánh giá đến bốn trang dashboard](docs/assets/data-flow.svg)
+
+1. **Xử lý dữ liệu.** Đọc HealthyAir, ghép thời tiết Open-Meteo theo trạm và giờ, loại số đo nghi lỗi cảm biến nhưng giữ đỉnh ô nhiễm thật.
+2. **Đặc trưng và chia tập.** Đặc trưng chỉ lấy từ dữ liệu đến giờ phát hành dự báo. Chia Train, Validation, Test theo thời gian và chuẩn hóa chỉ trên Train.
+3. **Huấn luyện và đánh giá.** Mọi model được chấm trên cùng mẫu Test bằng MAE, RMSE, R². Khoảng dao động 80% tính từ sai số trên Validation.
+4. **Dashboard.** Chỉ đọc các file kết quả qua `app/utils/data.py`.
+
+Chi tiết: [docs/02_kien_truc_va_du_lieu.md](docs/02_kien_truc_va_du_lieu.md).
+
+## Công nghệ
+
+| Thành phần | Công nghệ |
+| --- | --- |
+| Xử lý dữ liệu | Python 3.12, pandas, NumPy |
+| Model | scikit-learn: Random Forest, Decision Tree, Linear Regression, Ridge, Lasso, SVR |
+| Dashboard | Streamlit, ECharts |
+| Kiểm thử | pytest, Streamlit AppTest |
+
+## Cấu trúc thư mục
+
+```text
+airguard-hcmc/
+├── app/
+│   ├── streamlit_app.py   Điểm vào, khai báo 4 trang
+│   ├── app_pages/         forecast, replay, compare, what_if
+│   └── utils/             data.py (cửa lấy dữ liệu), mock.py, charts.py, ui.py
+├── src/airguard/
+│   ├── config.py          Trạm, chất, mốc dự báo, tên model, mức khoảng dao động
+│   ├── data/              Đọc, ghép thời tiết, làm sạch, phát hiện bất thường
+│   ├── features/          Đặc trưng, nhãn, chia tập, chuẩn hóa
+│   ├── models/            Mốc đối chiếu, mô hình cây, hồi quy
+│   └── evaluation/        MAE, RMSE, R², khoảng dao động
+├── data/                  raw/ (CSV gốc, thời tiết) và processed/
+├── models/                Model đã huấn luyện, không có trong Git
+├── reports/               predictions.parquet, metrics.csv
+├── notebooks/             Khám phá dữ liệu
+├── tests/                 Kiểm thử dashboard và quy ước dữ liệu
+└── docs/                  Tài liệu, sơ đồ và ảnh màn hình
+```
+
+## Kiểm thử
+
+```powershell
+.venv\Scripts\python -m pytest -q
+```
+
+Các bài kiểm thử mở cả bốn trang bằng Streamlit AppTest, kiểm tra nút và bộ chọn, và kiểm tra các quy ước dữ liệu: khoảng dao động bao quanh dự báo, số đo ở giờ hiện tại chưa bị kết luận là lỗi, model minh họa không thua cách giữ số hiện tại. Khi viết backend, thêm test cho phần đó vào `tests/`.
+
+## Tài liệu
+
+| Tài liệu | Nội dung |
+| --- | --- |
+| [01 · Màn hình và chức năng](docs/01_man_hinh_va_chuc_nang.md) | Ảnh từng màn hình, chức năng đánh số và cách đọc kết quả. |
+| [02 · Kiến trúc và dữ liệu](docs/02_kien_truc_va_du_lieu.md) | Luồng xử lý, dữ liệu, model, đánh giá, file trao đổi và người phụ trách. |
+
+## Nguồn dữ liệu
+
+- **[HealthyAir](https://data.mendeley.com/datasets/pk6tzrjks8/1)**: số đo theo giờ tại 6 trạm ở TP.HCM, từ 02/2021 đến 06/2022. [CSV gốc](data/raw/healthyair/Air_Quality_Ho_Chi_Minh_City.csv) thuộc phiên bản 1 của Rajnish Rakholia, Quan Le, Bang Ho, Khue Vu và Ricardo Simon (2022), phát hành theo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **[Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api)**: thời tiết lịch sử, tải theo tọa độ và thời gian của từng trạm vào `data/raw/open_meteo/`.
+
+Giao diện tham khảo `forecasting-app` trong [streamlit/demos](https://github.com/streamlit/demos).

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 760" role="img" aria-labelledby="title desc">
+  <title id="title">Luồng dữ liệu AirGuard HCMC</title>
+  <desc id="desc">Dữ liệu HealthyAir và Open-Meteo đi qua xử lý dữ liệu, tạo đặc trưng, huấn luyện và đánh giá; các tệp đầu ra được dùng bởi bốn trang dashboard.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#16705f"/>
+    </marker>
+    <style>
+      .group { fill: #edf3f0; stroke: #d5e0da; stroke-width: 2; }
+      .node { fill: #ffffff; stroke: #16705f; stroke-width: 2; }
+      .artifact { fill: #e6f4f0; stroke: #16806d; stroke-width: 2; }
+      .page { fill: #f5f1ff; stroke: #6f58b5; stroke-width: 2; }
+      .line { fill: none; stroke: #16705f; stroke-width: 2.5; marker-end: url(#arrow); }
+      .line-alt { fill: none; stroke: #6f58b5; stroke-width: 2.5; marker-end: url(#arrow); }
+      .label { font-family: Arial, sans-serif; fill: #14201b; text-anchor: middle; font-size: 17px; font-weight: 700; }
+      .small { font-family: Arial, sans-serif; fill: #40544b; text-anchor: middle; font-size: 14px; }
+      .section { font-family: Arial, sans-serif; fill: #16705f; font-size: 16px; font-weight: 700; letter-spacing: 1px; }
+    </style>
+  </defs>
+
+  <rect class="group" x="25" y="25" width="1350" height="455" rx="20"/>
+  <text class="section" x="55" y="62">PIPELINE HUẤN LUYỆN VÀ ĐÁNH GIÁ</text>
+
+  <rect class="node" x="55" y="125" width="165" height="86" rx="12"/>
+  <text class="label" x="137" y="160">HealthyAir</text>
+  <text class="small" x="137" y="185">CSV quan trắc</text>
+
+  <rect class="node" x="55" y="305" width="165" height="86" rx="12"/>
+  <text class="label" x="137" y="340">Open-Meteo</text>
+  <text class="small" x="137" y="365">thời tiết lịch sử</text>
+
+  <rect class="node" x="290" y="210" width="190" height="105" rx="12"/>
+  <text class="label" x="385" y="248">Xử lý dữ liệu</text>
+  <text class="small" x="385" y="274">làm sạch · ghép giờ</text>
+  <text class="small" x="385" y="295">phát hiện bất thường</text>
+
+  <rect class="node" x="550" y="210" width="190" height="105" rx="12"/>
+  <text class="label" x="645" y="248">Đặc trưng &amp; chia tập</text>
+  <text class="small" x="645" y="274">24 giờ lịch sử · nhãn</text>
+  <text class="small" x="645" y="295">Train · Validation · Test</text>
+
+  <rect class="node" x="810" y="210" width="190" height="105" rx="12"/>
+  <text class="label" x="905" y="248">Huấn luyện model</text>
+  <text class="small" x="905" y="274">RF đa nhiệm · RF riêng</text>
+  <text class="small" x="905" y="295">baseline · hồi quy · SVR</text>
+
+  <rect class="node" x="1070" y="210" width="190" height="105" rx="12"/>
+  <text class="label" x="1165" y="248">Đánh giá</text>
+  <text class="small" x="1165" y="274">MAE · RMSE · R²</text>
+  <text class="small" x="1165" y="295">khoảng dao động</text>
+
+  <path class="line" d="M220 168 H255 V250 H290"/>
+  <path class="line" d="M220 348 H255 V275 H290"/>
+  <path class="line" d="M480 262 H550"/>
+  <path class="line" d="M740 262 H810"/>
+  <path class="line" d="M1000 262 H1070"/>
+
+  <rect class="artifact" x="265" y="510" width="235" height="105" rx="12"/>
+  <text class="label" x="382" y="548">observations.parquet</text>
+  <text class="small" x="382" y="575">data/processed/</text>
+
+  <rect class="artifact" x="575" y="510" width="235" height="105" rx="12"/>
+  <text class="label" x="692" y="548">Model đã lưu</text>
+  <text class="small" x="692" y="575">models/</text>
+
+  <rect class="artifact" x="885" y="510" width="235" height="105" rx="12"/>
+  <text class="label" x="1002" y="543">predictions.parquet</text>
+  <text class="label" x="1002" y="568">metrics.csv</text>
+  <text class="small" x="1002" y="595">reports/</text>
+
+  <path class="line" d="M385 315 V450 H382 V510"/>
+  <path class="line" d="M905 315 V510"/>
+  <path class="line" d="M1165 315 V450 H1002 V510"/>
+
+  <rect class="group" x="25" y="645" width="1350" height="90" rx="20"/>
+  <text class="section" x="55" y="680">DASHBOARD STREAMLIT</text>
+
+  <rect class="node" x="265" y="665" width="205" height="50" rx="10"/>
+  <text class="label" x="367" y="696">app/utils/data.py</text>
+
+  <rect class="page" x="545" y="665" width="140" height="50" rx="10"/>
+  <text class="label" x="615" y="696">Dự báo</text>
+  <rect class="page" x="710" y="665" width="140" height="50" rx="10"/>
+  <text class="label" x="780" y="696">Phát lại</text>
+  <rect class="page" x="875" y="665" width="165" height="50" rx="10"/>
+  <text class="label" x="957" y="696">So sánh model</text>
+  <rect class="page" x="1065" y="665" width="140" height="50" rx="10"/>
+  <text class="label" x="1135" y="696">Thử tay</text>
+
+  <path class="line" d="M382 615 V640 H367 V665"/>
+  <path class="line" d="M1002 615 V640 H367 V665"/>
+  <path class="line" d="M470 690 H510 V640 H615 V665"/>
+  <path class="line" d="M470 690 H510 V640 H780 V665"/>
+  <path class="line" d="M470 690 H510 V640 H957 V665"/>
+  <path class="line-alt" d="M692 615 V640 H1135 V665"/>
+</svg>
