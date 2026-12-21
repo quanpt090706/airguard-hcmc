@@ -1,0 +1,78 @@
+# 1. Màn hình và chức năng
+
+Dashboard có bốn màn hình, chuyển qua lại bằng thanh tab phía trên. Số trong bảng của mỗi màn hình khớp với số vàng trên ảnh.
+
+> Mọi con số trong ảnh là **số liệu minh họa**, chưa phải kết quả của model. Khi có kết quả thật, chụp lại ảnh bằng cùng trạm và thời điểm (Trạm 4 · Bình Thạnh, 12/05/2022 16:00) để dễ đối chiếu.
+
+## 1.0 Chung cho mọi màn hình
+
+- **Thanh tab:** Dự báo → Phát lại → So sánh model → Thử tay.
+- **Cột trái** chứa các bộ chọn. Trạm, ngày, giờ và mốc dự báo được **dùng chung**: chọn ở màn này thì sang màn khác vẫn giữ nguyên.
+- **Nhãn "Số liệu minh họa"** ở góc phải chỉ hiện khi app đang dùng số giả. Nhãn tự mất khi đặt `IS_MOCK = False` trong `app/utils/data.py`.
+- **Màu cố định cho từng chất:** PM2.5 cam, NO₂ xanh lam, O₃ xanh ngọc. Màu vàng chỉ dùng cho cảnh báo.
+- **Ngày chọn được** chỉ nằm trong tập Test, là phần dữ liệu model không được học.
+
+## 1.1 Dự báo
+
+![Màn hình Dự báo với 8 chức năng được đánh số](assets/man-hinh/01-du-bao.png)
+
+| Số | Chức năng | Mô tả |
+| --- | --- | --- |
+| 1 | Chọn trạm | Một trong 6 trạm quan trắc. |
+| 2 | Chọn ngày và giờ hiện tại | Thời điểm phát hành dự báo. Model chỉ dùng dữ liệu đến giờ này. |
+| 3 | Chọn mốc dự báo | 1, 6 hoặc 24 giờ. Thẻ số và phần tóm tắt đổi theo mốc này. |
+| 4 | Thẻ số của ba chất | Dự báo ở mốc đã chọn, khoảng dao động 80% (ô màu), chênh lệch so với hiện tại và đường 24 giờ qua. |
+| 5 | Biểu đồ 24 giờ qua và dự báo | Đường trắng là số đo. Chấm là dự báo ở từng mốc, vạch đứng là khoảng dao động 80%. Nét đứt chỉ để nối các mốc, **không phải** dự báo giữa hai mốc. Vòng vàng là số đo bất thường. |
+| 6 | Chọn chất cho biểu đồ | PM2.5, NO₂ hoặc O₃. |
+| 7 | Tóm tắt | Đọc kết quả bằng lời: dự báo ở mốc đã chọn, các mốc còn lại, tình trạng số đo và tên model. |
+| 8 | Nhãn số liệu minh họa | Xem mục 1.0. |
+
+**Cảnh báo số đo** có hai mức:
+- **Cần kiểm tra:** số đo ở đúng giờ hiện tại cao bất thường so với giờ trước. Phải chờ số đo giờ sau mới biết là lỗi cảm biến hay ô nhiễm thật.
+- **Nghi lỗi:** số đã tăng vọt rồi về lại ngay giờ sau. Số này bị loại khỏi dữ liệu học và không dùng khi chấm điểm. Ô nhiễm cao kéo dài nhiều giờ là ô nhiễm thật, được giữ lại.
+
+## 1.2 Phát lại
+
+![Màn hình Phát lại với 7 chức năng được đánh số](assets/man-hinh/02-phat-lai.png)
+
+| Số | Chức năng | Mô tả |
+| --- | --- | --- |
+| 1 | Chọn ngày bắt đầu | Đổi ngày thì vị trí phát quay về 00:00 của ngày đó. Trạm và mốc dự báo chọn như màn Dự báo. |
+| 2 | Tốc độ | 1, 2 hoặc 4 giờ dữ liệu mỗi giây. |
+| 3 | Phát / Tạm dừng | Tự tiến từng giờ, dừng ở giờ cuối cùng có dữ liệu. |
+| 4 | Lùi, tiến 1 giờ và thanh thời gian | Đi từng bước hoặc kéo tới giờ bất kỳ. |
+| 5 | Biểu đồ dự báo và số thật | Như biểu đồ màn Dự báo, thêm đường chấm là **số thật** sau giờ hiện tại để đối chiếu với dự báo. |
+| 6 | Cảnh báo số đo | Các số đo bất thường trong 24 giờ qua, theo hai mức ở mục 1.1. |
+| 7 | Sai số từ lúc bắt đầu | MAE của model và của cách **giữ số hiện tại**, tính trên các dự báo đã biết kết quả từ ngày bắt đầu. Model có MAE nhỏ hơn nghĩa là dự báo sát số thật hơn. |
+
+## 1.3 So sánh model
+
+![Màn hình So sánh model với 7 chức năng được đánh số](assets/man-hinh/03-so-sanh-model.png)
+
+| Số | Chức năng | Mô tả |
+| --- | --- | --- |
+| 1 | Chọn trạm | Một trạm hoặc gộp tất cả các trạm. |
+| 2 | Chọn chỉ số | MAE, RMSE hoặc R², áp dụng cho biểu đồ (4) và bảng (5). |
+| 3 | Chọn mốc dự báo | Áp dụng cho bảng (5), bảng (6) và hai ô số (7). |
+| 4 | Học chung giảm sai số bao nhiêu? | Trả lời câu hỏi chính của đồ án. Mỗi cột là mức Random Forest chung tốt hơn ba Random Forest riêng, theo từng chất và mốc. Trên 0 là học chung tốt hơn. |
+| 5 | Bảng mọi model | Chỉ số đã chọn của 9 model ở mốc đã chọn. Dòng tô màu là model chính. |
+| 6 | Bảng model chính | MAE, RMSE, R² và tỉ lệ giá trị thật nằm trong khoảng 80% của từng chất. Tỉ lệ gần 80% nghĩa là khoảng dao động đáng tin. |
+| 7 | Trạm có sai số cao nhất và số mẫu kiểm thử | Trạm khó dự báo nhất với model chính, và số mẫu Test đã dùng để chấm. |
+
+**Cách đọc chỉ số:** MAE là độ lệch trung bình, tính bằng µg/m³. RMSE phạt nặng hơn các lần lệch lớn. Hai chỉ số này càng thấp càng tốt. R² càng gần 1 càng tốt.
+
+## 1.4 Thử tay
+
+![Màn hình Thử tay với 7 chức năng được đánh số](assets/man-hinh/04-thu-tay.png)
+
+| Số | Chức năng | Mô tả |
+| --- | --- | --- |
+| 1 | Chọn dữ liệu | Trạm, ngày, giờ và mốc dự báo, dùng chung với màn Dự báo. |
+| 2 | Điều kiện giả định | Thanh trượt cho PM2.5 hiện tại, tốc độ gió, lượng mưa, nhiệt độ và độ ẩm. Mỗi thanh bắt đầu ở số đo thật lúc đó. |
+| 3 | Thẻ số | Dự báo với điều kiện giả định và chênh lệch so với dự báo gốc. |
+| 4 | Biểu đồ gốc và giả định | Thanh xám là dự báo gốc, thanh màu là dự báo giả định. |
+| 5 | Điều đã thay đổi | Liệt kê các điều kiện đã kéo, kèm lưu ý: đây là phản ứng của model, không chứng minh điều kiện đó gây ra ô nhiễm. |
+| 6 | Lưu kịch bản | Đặt tên và lưu kết quả vào bảng kịch bản bên dưới để so sánh. Bảng mất khi tải lại trang. |
+| 7 | Đặt lại | Đưa mọi thanh về số đo thật. |
+
+App hiện **cảnh báo vàng** khi một giá trị nằm ngoài khoảng đã gặp ở trạm đó, hoặc khi tổ hợp điều kiện hiếm gặp (có mưa mà độ ẩm dưới 60%). Khi đó dự báo kém tin cậy.
