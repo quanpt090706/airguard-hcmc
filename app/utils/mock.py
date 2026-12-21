@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
 from airguard.config import (
     ALL_STATIONS,
     HORIZONS,
+    INTERVAL_LEVEL,
     MODELS,
     MULTI_TASK,
     POLLUTANTS,
@@ -19,8 +21,6 @@ START, END = pd.Timestamp("2022-05-05 00:00"), pd.Timestamp("2022-05-19 23:00")
 
 # (mức nền, biên độ ngày đêm, giờ cao nhất, nhiễu)
 _SHAPE = {"pm25": (31, 8, 20, 2.2), "no2": (60, 14, 19, 4.0), "o3": (78, 24, 14, 5.0)}
-# Nửa độ rộng khoảng dao động theo mốc 1, 6, 24 giờ
-_SPREAD = {"pm25": (5.5, 11, 17), "no2": (11, 18, 26), "o3": (14, 23, 33)}
 _STATION_LEVEL = {1: 0.9, 2: 1.12, 3: 1.06, 4: 1.0, 5: 1.18, 6: 0.97}
 
 
@@ -74,13 +74,17 @@ def forecasts(station: int) -> pd.DataFrame:
     clean = _clean(station).set_index("time")
     last = max(HORIZONS)
     issued = clean.index[24:-last]
+    # Nửa độ rộng khoảng 80% của phân phối chuẩn, tính theo độ lệch chuẩn.
+    z = NormalDist().inv_cdf(0.5 + INTERVAL_LEVEL / 2)
     parts = []
     for pollutant in POLLUTANTS:
         series = clean[pollutant]
-        for i, horizon in enumerate(HORIZONS):
-            spread = _SPREAD[pollutant][i]
+        current = series.reindex(issued).to_numpy()
+        for horizon in HORIZONS:
             truth = series.reindex(issued + pd.Timedelta(hours=horizon)).to_numpy()
-            value = np.clip(truth + rng.normal(0, spread * 0.6, len(issued)), 2, None)
+            # Sai số của model khoảng 60% sai số của "giữ số hiện tại".
+            sd = 0.6 * np.std(truth - current)
+            value = np.clip(truth + rng.normal(0, sd, len(issued)), 2, None)
             parts.append(
                 pd.DataFrame(
                     {
@@ -88,9 +92,9 @@ def forecasts(station: int) -> pd.DataFrame:
                         "horizon": horizon,
                         "pollutant": pollutant,
                         "value": value,
-                        "low": np.clip(value - spread * 0.9, 0, None),
-                        "high": value + spread * 1.1,
-                        "baseline": series.reindex(issued).to_numpy(),
+                        "low": np.clip(value - z * sd, 0, None),
+                        "high": value + z * sd,
+                        "baseline": current,
                     }
                 )
             )
@@ -134,6 +138,7 @@ def metrics() -> pd.DataFrame:
     }
     growth = {1: 1.0, 6: 1.45, 24: 1.75}
     deviation = {"pm25": 14.2, "no2": 28.0, "o3": 37.5}
+    cover = {"pm25": 0.81, "no2": 0.79, "o3": 0.77}  # Gần mức 80% đã đặt
     rows = []
     for station in (ALL_STATIONS, *STATIONS):
         level = _STATION_LEVEL.get(station, 1.0)
@@ -157,7 +162,7 @@ def metrics() -> pd.DataFrame:
                             "mae": rmse * 0.74,
                             "rmse": rmse,
                             "r2": 1 - (rmse / deviation[pollutant]) ** 2,
-                            "coverage": {1: 0.88, 6: 0.87, 24: 0.85}[horizon] - (level - 1) * 0.1
+                            "coverage": cover[pollutant] - (horizon == 24) * 0.02 - (level - 1) * 0.1
                             if model == MULTI_TASK
                             else np.nan,
                             "n": 1040 * (len(STATIONS) if station == ALL_STATIONS else 1),

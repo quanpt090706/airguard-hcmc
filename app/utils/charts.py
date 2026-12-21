@@ -8,6 +8,7 @@ import pandas as pd
 from airguard.config import POLLUTANTS
 
 import streamlit as st
+from utils import ui
 
 LEGEND = {"top": 0, "right": 6, "icon": "roundRect", "itemGap": 16}
 
@@ -57,17 +58,6 @@ def forecast_chart(
             }
         return {"value": pair, "symbolSize": 7, "label": {"color": theme("grayColor")}}
 
-    low, high = [current, *rows["low"]], [current, *rows["high"]]
-    hidden = {
-        "type": "line",
-        "name": "Khoảng dao động",
-        "stack": "band",
-        "silent": True,
-        "showSymbol": False,
-        "lineStyle": {"width": 0},
-        "tooltip": {"show": False},
-        "itemStyle": {"color": color, "opacity": 0.35},
-    }
     series: list[dict[str, Any]] = [
         {
             "type": "line",
@@ -88,12 +78,23 @@ def forecast_chart(
                 "data": [{"xAxis": now.isoformat()}],
             },
         },
-        {**hidden, "data": pairs(times, low)},
-        {
-            **hidden,
-            "data": pairs(times, [h - l for h, l in zip(high, low, strict=True)]),
-            "areaStyle": {"color": color, "opacity": 0.18},
-        },
+    ]
+    # Khoảng dao động chỉ có ở từng mốc, nên vẽ thành vạch đứng thay vì vùng liền.
+    for t, horizon, low, high in zip(times[1:], rows["horizon"], rows["low"], rows["high"], strict=True):
+        series.append(
+            {
+                "type": "line",
+                "name": ui.BAND,
+                "data": pairs([t, t], [low, high]),
+                "showSymbol": False,
+                "silent": True,
+                "tooltip": {"show": False},
+                "itemStyle": {"color": color, "opacity": 0.45},
+                "lineStyle": {"color": color, "width": 8 if horizon == selected else 5, "opacity": 0.35, "cap": "round"},
+                "z": 3,
+            }
+        )
+    series.append(
         {
             "type": "line",
             "name": "Dự báo",
@@ -105,7 +106,8 @@ def forecast_chart(
             "symbol": "circle",
             "symbolSize": 9,
             "itemStyle": {"color": color},
-            "lineStyle": {"color": color, "width": 2.5},
+            # Nét đứt: model chỉ dự báo ở từng mốc, đoạn giữa hai mốc chỉ để nối.
+            "lineStyle": {"color": color, "width": 1.5, "type": "dashed", "opacity": 0.6},
             "label": {
                 "show": True,
                 "formatter": "%.0f",
@@ -114,8 +116,8 @@ def forecast_chart(
                 "fontWeight": 600,
             },
             "z": 4,
-        },
-    ]
+        }
+    )
     if truth is not None and len(truth):
         series.append(
             {
@@ -127,13 +129,19 @@ def forecast_chart(
                 "lineStyle": {"color": theme("grayColor"), "width": 2, "type": "dotted"},
             }
         )
-    odd = history[history["anomaly"] == pollutant]
-    if len(odd):
+    odd = [item for item in ui.anomalies(history) if item["name"] == POLLUTANTS[pollutant]]
+    if odd:
         series.append(
             {
                 "type": "scatter",
                 "name": "Bất thường",
-                "data": pairs(odd["time"], odd[pollutant]),
+                "data": [
+                    {
+                        "value": [item["time"].isoformat(), round(float(item["value"]), 1)],
+                        "label": {"formatter": "Nghi lỗi" if item["confirmed"] else "Cần kiểm tra"},
+                    }
+                    for item in odd
+                ],
                 "symbolSize": 16,
                 "itemStyle": {
                     "color": "transparent",
@@ -142,7 +150,6 @@ def forecast_chart(
                 },
                 "label": {
                     "show": True,
-                    "formatter": "Bất thường",
                     "position": "top",
                     "color": theme("yellowColor"),
                     "fontWeight": 600,
@@ -151,9 +158,9 @@ def forecast_chart(
             }
         )
     return {
-        "legend": {**LEGEND, "data": [s["name"] for s in series if s["type"] == "line" and s is not series[1]]},
+        "legend": {**LEGEND, "data": list(dict.fromkeys(s["name"] for s in series if s["type"] == "line"))},
         "grid": {"left": 8, "right": 20, "top": 52, "bottom": 8, "containLabel": True},
-        "tooltip": {"trigger": "axis", "valueFormatter": "%.1f µg/m³"},
+        "tooltip": {"trigger": "axis", "valueFormatter": "%.0f µg/m³"},
         "xAxis": {
             "type": "time",
             "splitLine": {"show": False},
@@ -181,7 +188,7 @@ def what_if_chart(result: pd.DataFrame) -> dict[str, Any]:
     }
     return {
         "grid": {"left": 8, "right": 36, "top": 8, "bottom": 8, "containLabel": True},
-        "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}, "valueFormatter": "%.1f µg/m³"},
+        "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}, "valueFormatter": "%.0f µg/m³"},
         "xAxis": {"type": "value", "min": 0, "splitLine": {"show": False}},
         "yAxis": {"type": "category", "data": names, "inverse": True},
         "series": [
@@ -223,23 +230,23 @@ def reduction_chart(frame: pd.DataFrame, horizons: tuple[int, ...], *, as_r2: bo
                 "data": [
                     {
                         "value": round(float(rows[h]), digits),
-                        "label": {"position": "top" if rows[h] >= 0 else "bottom"},
+                        "label": {
+                            "position": "top" if rows[h] >= 0 else "bottom",
+                            # Chữ viết sẵn để dùng dấu phẩy thập phân như phần còn lại của app.
+                            "formatter": ui.number(rows[h], digits) + ("" if as_r2 else "%"),
+                        },
                     }
                     for h in horizons
                 ],
                 "itemStyle": {"color": pollutant_color(pollutant)},
-                "label": {
-                    "show": True,
-                    "formatter": "%.3f" if as_r2 else "%.1f%%",
-                    "color": theme("textColor"),
-                },
+                "label": {"show": True, "color": theme("textColor")},
             }
         )
     return {
         "legend": {**LEGEND, "data": list(POLLUTANTS.values())},
         "grid": {"left": 8, "right": 12, "top": 52, "bottom": 8, "containLabel": True},
-        "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}},
+        "tooltip": {"show": False},  # Nhãn trên cột đã ghi giá trị
         "xAxis": {"type": "category", "data": [f"{h} giờ" for h in horizons]},
-        "yAxis": {"type": "value", "boundaryGap": ["15%", "5%"], "axisLabel": {"formatter": "{value}" if as_r2 else "{value}%"}},
+        "yAxis": {"type": "value", "boundaryGap": ["15%", "5%"], "minInterval": 0 if as_r2 else 1, "axisLabel": {"formatter": "{value}" if as_r2 else "{value}%"}},
         "series": series,
     }

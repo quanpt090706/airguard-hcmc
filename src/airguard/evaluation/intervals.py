@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import pandas as pd
 
+from airguard.config import INTERVAL_LEVEL
 
-def fit_interval_width(val_errors: pd.Series, level: float = 0.9) -> float:
+
+def fit_interval_width(val_errors: pd.Series, level: float = INTERVAL_LEVEL) -> float:
     """Tính độ rộng khoảng dao động từ sai số trên tập Validation.
 
     Vào: sai số dự báo trên Validation, mức tin cậy. Ra: nửa độ rộng khoảng.

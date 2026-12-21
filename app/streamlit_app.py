@@ -17,8 +17,8 @@ st.logo(STATIC / f"logo-{variant}.svg", icon_image=STATIC / "icon.svg", size="la
 PAGES = [
     ("forecast", "Dự báo", "insights"),
     ("replay", "Phát lại", "history"),
-    ("what_if", "Thử tay", "tune"),
     ("compare", "So sánh model", "compare_arrows"),
+    ("what_if", "Thử tay", "tune"),
 ]
 st.navigation(
     [

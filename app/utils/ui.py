@@ -6,7 +6,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
 import pandas as pd
-from airguard.config import HORIZONS, POLLUTANTS, STATIONS, UNIT
+from airguard.config import HORIZONS, INTERVAL_LEVEL, POLLUTANTS, STATIONS, UNIT
 
 import streamlit as st
 from utils import data
@@ -47,6 +47,41 @@ def change(value: float, digits: int = 0) -> str:
     if not text.strip("0,"):
         return "không đổi"
     return f"{'tăng' if value > 0 else 'giảm'} {text}"
+
+
+LEVEL = f"{INTERVAL_LEVEL:.0%}"  # "80%"
+BAND = f"Khoảng dao động {LEVEL}"
+
+
+def anomalies(history: pd.DataFrame) -> list[dict]:
+    """Các số đo bị gắn cờ trong ``history``, mới nhất ở cuối.
+
+    Phải có số đo giờ sau mới biết số đã về lại hay chưa, nên số đo ở giờ cuối
+    (giờ hiện tại) chỉ là "cần kiểm tra", chưa kết luận là lỗi cảm biến.
+    """
+    now = history["time"].iloc[-1]
+    return [
+        {
+            "time": row["time"],
+            "name": POLLUTANTS[row["anomaly"]],
+            "value": row[row["anomaly"]],
+            "confirmed": row["time"] < now,
+            "reason": row["anomaly_reason"],
+        }
+        for _, row in history[history["anomaly"] != ""].iterrows()
+    ]
+
+
+def anomaly_text(item: dict) -> tuple[str, str]:
+    """(tiêu đề, giải thích) cho một số đo bị gắn cờ."""
+    title = f"{item['time']:%H:%M %d/%m} · {item['name']} = {number(item['value'])}"
+    if item["confirmed"]:
+        return title, (
+            f"{item['reason']}, nghi lỗi cảm biến. Đã loại khỏi dữ liệu học và không dùng khi chấm điểm."
+        )
+    return title, (
+        "Cao bất thường so với giờ trước. Cần số đo giờ sau để biết là lỗi cảm biến hay ô nhiễm thật."
+    )
 
 
 def horizon_label(hours: int) -> str:

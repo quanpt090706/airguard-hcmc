@@ -28,6 +28,24 @@ def actual_values(station: int, now: pd.Timestamp) -> dict[str, float]:
     return out
 
 
+def unusual(station: int, values: dict[str, float]) -> list[str]:
+    """Cảnh báo khi điều kiện giả định khác xa dữ liệu model đã thấy."""
+    obs = data.observations(station)
+    out = []
+    for key, value in values.items():
+        seen = obs.loc[obs["anomaly"] != key, key]
+        low, high = seen.min(), seen.max()
+        if not low <= value <= high:
+            name, unit = SLIDERS[key][:2]
+            out.append(
+                f"{name} {ui.number(value, 1)} {unit} nằm ngoài khoảng đã gặp ở trạm này "
+                f"({ui.number(low, 1)} – {ui.number(high, 1)}). Dự báo kém tin cậy."
+            )
+    if values["rain"] >= 2 and values["humidity"] < 60:
+        out.append("Có mưa mà độ ẩm dưới 60% là tổ hợp hiếm gặp. Dự báo kém tin cậy.")
+    return out
+
+
 def reset() -> None:
     for key, value in st.session_state["wi_base"].items():
         st.session_state[f"wi_{key}"] = value
@@ -50,12 +68,14 @@ def delete_scenario() -> None:
     del st.session_state["scenarios"][click.row]
 
 
-# Trạm và giờ được chọn ở trang Dự báo; chưa vào đó thì dùng mặc định.
-station = st.session_state.get("station", ui.DEFAULT_STATION)
-day = st.session_state.get("day", ui.DEFAULT_MOMENT.date())
-hour = st.session_state.get("hour", ui.DEFAULT_MOMENT.hour)
-times = data.issue_times(station)
-now = min(max(pd.Timestamp(day) + pd.Timedelta(hours=hour), times[0]), times[-1])
+# Trạm và giờ dùng chung khóa với trang Dự báo, đổi ở đây thì bên kia đổi theo.
+with st.sidebar:
+    st.markdown("**Chọn dữ liệu**")
+    station = ui.station_picker()
+    times = data.issue_times(station)
+    moment = ui.moment_picker(station)
+    horizon = ui.horizon_picker()
+now = min(max(moment, times[0]), times[-1])
 
 base = actual_values(station, now)
 context = (station, now)
@@ -66,7 +86,6 @@ if st.session_state.get("wi_context") != context or any(f"wi_{k}" not in st.sess
 st.session_state.setdefault("scenarios", [])
 
 with st.sidebar:
-    horizon = ui.horizon_picker()
     st.divider()
     st.markdown("**Điều kiện giả định**")
     for key, (name, unit, low, high, step) in SLIDERS.items():
@@ -80,7 +99,7 @@ with st.sidebar:
             persist_state="session",
         )
     st.button("Đặt lại", icon=":material/restart_alt:", on_click=reset)
-    st.caption("Trạm và thời điểm chọn ở trang Dự báo. Mặc định là số đo lúc đó.")
+    st.caption("Mỗi thanh bắt đầu ở số đo thật lúc đó.")
 
 ui.page_header(
     "Thử tay",
@@ -95,7 +114,9 @@ result = data.what_if(station, now, horizon, changed).set_index("pollutant").loc
 result = result.reset_index()
 
 if history["anomaly"].iloc[-1] == "pm25":
-    st.warning("Số đo PM2.5 giờ này nghi lỗi cảm biến.", icon=":material/warning:")
+    st.warning("Số đo PM2.5 giờ này cao bất thường, cần kiểm tra.", icon=":material/warning:")
+for text in unusual(station, {k: st.session_state[f"wi_{k}"] for k in base}):
+    st.warning(text, icon=":material/report:")
 
 with st.container(horizontal=True):
     for _, row in result.iterrows():

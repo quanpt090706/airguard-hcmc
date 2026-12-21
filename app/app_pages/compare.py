@@ -85,12 +85,31 @@ rmse = main.pivot_table(index="station", columns="pollutant", values="rmse")
 relative = (rmse.drop(index=ALL_STATIONS) / rmse.loc[ALL_STATIONS]).mean(axis=1)
 worst = relative.idxmax()
 
-with st.container(horizontal=True):
-    st.metric(
-        "Giá trị thật nằm trong khoảng dao động",
-        f"{ui.number(chosen['coverage'].mean() * 100)}%",
-        border=True,
+summary = chosen.set_index("pollutant").loc[list(POLLUTANTS)]
+table = pd.DataFrame(
+    {
+        "MAE": summary["mae"].map(ui.number_1),
+        "RMSE": summary["rmse"].map(ui.number_1),
+        "R²": summary["r2"].map(lambda v: ui.number(v, 2)),
+        f"Trong khoảng {ui.LEVEL}": summary["coverage"].map(lambda v: f"{ui.number(v * 100)}%"),
+    }
+)
+table.index = [POLLUTANTS[p] for p in table.index]
+
+main_col, side_col = st.columns([2, 1])
+with main_col.container(border=True, height="stretch"):
+    ui.card_header(
+        f"{MODELS[MULTI_TASK]} ở mốc {horizon} giờ",
+        f"MAE, RMSE tính bằng {UNIT}, càng thấp càng tốt. R² càng gần 1 càng tốt.",
+        help=f"Cột cuối là tỉ lệ giá trị thật nằm trong khoảng dao động. Khoảng được đặt ở mức {ui.LEVEL}, "
+        f"nên con số gần {ui.LEVEL} là khoảng đáng tin.",
     )
+    st.dataframe(
+        table,
+        height="content",
+        column_config={name: st.column_config.TextColumn(alignment="right") for name in table},
+    )
+with side_col:
     st.metric(
         "Trạm có sai số cao nhất",
         STATIONS[worst].label,

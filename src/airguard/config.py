@@ -7,6 +7,7 @@ from dataclasses import dataclass
 UNIT = "µg/m³"
 HORIZONS = (1, 6, 24)  # Dự báo trước bao nhiêu giờ
 HISTORY_HOURS = 24  # Số giờ gần nhất dùng làm đầu vào
+INTERVAL_LEVEL = 0.8  # Khoảng dao động chứa giá trị thật khoảng 80% số lần
 
 
 @dataclass(frozen=True)

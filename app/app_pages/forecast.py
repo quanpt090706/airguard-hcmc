@@ -12,7 +12,7 @@ with st.sidebar:
     station = ui.station_picker()
     now = ui.moment_picker(station)
     horizon = ui.horizon_picker()
-    st.caption("Dữ liệu lịch sử 2021–2022, không phải số đo hôm nay.")
+    st.caption("Dữ liệu lịch sử, chỉ trong tập Test là phần model không được học. Không phải số đo hôm nay.")
 
 ui.page_header(
     "Dự báo", f"{STATIONS[station].label} · {now:%d/%m/%Y, %H:%M}", ":material/insights:"
@@ -39,7 +39,10 @@ with st.container(horizontal=True):
 chart_col, brief_col = st.columns([2, 1])
 with chart_col.container(border=True, height="stretch"):
     pollutant = ui.pollutant_picker(
-        ui.card_header("24 giờ qua và dự báo", f"Điểm lớn là mốc {horizon} giờ, vùng mờ là khoảng dao động, {UNIT}")
+        ui.card_header(
+            "24 giờ qua và dự báo",
+            f"Chấm lớn là mốc {horizon} giờ. Nét đứt chỉ nối các mốc, không phải dự báo giữa hai mốc. {UNIT}",
+        )
     )
     st.echarts_chart(
         charts.forecast_chart(history, forecast, pollutant, selected=horizon),
@@ -56,22 +59,18 @@ with brief_col.container(border=True, height="stretch"):
         for h in HORIZONS
         if h != horizon
     )
-    odd = history[history["anomaly"] != ""]
-    if odd.empty:
+    odd = ui.anomalies(history)
+    if not odd:
         status = (":material/check_circle:", "Số đo 24 giờ qua :green[**bình thường**], không có dấu hiệu lỗi cảm biến.")
     else:
-        last = odd.iloc[-1]
-        status = (
-            ":material/warning:",
-            f"Có số đo :yellow[**bất thường**] lúc {last['time']:%H:%M %d/%m}: "
-            f"{POLLUTANTS[last['anomaly']]} = {ui.number(last[last['anomaly']])}.",
-        )
+        title, note = ui.anomaly_text(odd[-1])
+        status = (":material/warning:", f":yellow[**{title}**]. {note}")
     ui.points(
         [
             (
                 ":material/schedule:",
                 f"Sau {horizon} giờ, {name} khoảng **{ui.number(chosen['value'])}**, nhiều khả năng từ "
-                f"**{ui.number(chosen['low'])} đến {ui.number(chosen['high'])}**.",
+                f"**{ui.number(chosen['low'])} đến {ui.number(chosen['high'])}** (khoảng {ui.LEVEL}).",
             ),
             (
                 ":material/compare_arrows:",

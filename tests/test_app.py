@@ -143,7 +143,10 @@ def test_what_if_save_scenario():
 def test_compare_models_and_r2():
     at = open_page("compare")
     assert len(at.dataframe[0].value) == len(MODELS)
-    assert at.metric[2].value
+    main = at.dataframe[1].value  # Model chính: đủ ba chỉ số cho từng chất
+    assert list(main.index) == list(POLLUTANTS.values())
+    assert list(main.columns[:3]) == ["MAE", "RMSE", "R²"]
+    assert all(at.metric[i].value for i in range(2))
     at.sidebar.selectbox(key="compare_metric").select("R²").run()
     assert not at.exception
     assert len(at.dataframe[0].value) == len(MODELS)
@@ -175,3 +178,49 @@ def test_number_rounds_half_up() -> None:
 
     assert [ui.number(42.5), ui.number(6240), ui.number(5.75, 1)] == ["43", "6.240", "5,8"]
     assert ui.number(-0.04, 1) == "0,0"
+
+
+def test_mock_model_beats_persistence() -> None:
+    """Số minh họa không được cho thấy model thua cách giữ số hiện tại."""
+    for station in range(1, 7):
+        forecast = data.forecasts(station)
+        obs = data.observations(station).set_index("time")
+        for (horizon, pollutant), rows in forecast.groupby(["horizon", "pollutant"]):
+            target = rows["issued_at"] + pd.Timedelta(hours=horizon)
+            truth = obs[pollutant].reindex(target).to_numpy()
+            keep = obs["anomaly"].reindex(target).to_numpy() != pollutant
+            model = np.abs(rows["value"].to_numpy() - truth)[keep].mean()
+            persistence = np.abs(rows["baseline"].to_numpy() - truth)[keep].mean()
+            assert model < persistence, (station, horizon, pollutant)
+
+
+def test_anomaly_needs_next_hour() -> None:
+    """Đúng giờ tăng vọt chỉ là "cần kiểm tra"; có giờ sau mới kết luận nghi lỗi."""
+    spike = pd.Timestamp("2022-05-12 02:00")
+    at_spike = ui.anomalies(data.history(4, spike))
+    after = ui.anomalies(data.history(4, spike + pd.Timedelta(hours=1)))
+    assert [a["confirmed"] for a in at_spike] == [False]
+    assert [a["confirmed"] for a in after] == [True]
+    assert "Cần số đo giờ sau" in ui.anomaly_text(at_spike[0])[1]
+
+
+def test_forecast_chart_draws_band_only_at_horizons() -> None:
+    from utils import charts
+
+    now = pd.Timestamp("2022-05-12 16:00")
+    option = charts.forecast_chart(data.history(4, now), data.forecast_at(4, now), "pm25", selected=1)
+    bands = [s for s in option["series"] if s["name"] == ui.BAND]
+    assert len(bands) == len(HORIZONS)
+    assert all(s["data"][0][0] == s["data"][1][0] for s in bands)  # Vạch đứng, không nối giữa các mốc
+    line = next(s for s in option["series"] if s["name"] == "Dự báo")
+    assert line["lineStyle"]["type"] == "dashed"
+
+
+def test_what_if_warns_on_unusual_conditions() -> None:
+    at = open_page("what_if")
+    assert not at.warning
+    at.sidebar.slider(key="wi_rain").set_value(30.0).run()
+    at.sidebar.slider(key="wi_humidity").set_value(30.0).run()
+    texts = [w.value for w in at.warning]
+    assert any("tổ hợp hiếm gặp" in t for t in texts)
+    assert any("ngoài khoảng" in t for t in texts)

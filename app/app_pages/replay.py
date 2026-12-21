@@ -36,7 +36,7 @@ def errors(station: int, start: pd.Timestamp, now: pd.Timestamp, horizon: int) -
         if keep.any():
             out[name] = {
                 "Model": np.abs(part["value"].to_numpy() - truth)[keep].mean(),
-                "Giữ số cũ": np.abs(part["baseline"].to_numpy() - truth)[keep].mean(),
+                "Giữ số hiện tại": np.abs(part["baseline"].to_numpy() - truth)[keep].mean(),
             }
     return pd.DataFrame(out).T if out else None
 
@@ -88,7 +88,10 @@ def replay_view(station: int, start: pd.Timestamp, end: pd.Timestamp, horizon: i
     with chart_col.container(border=True, height="stretch"):
         shown = POLLUTANTS[st.session_state.get("pollutant", "pm25")]
         pollutant = ui.pollutant_picker(
-            ui.card_header(f"{shown}: dự báo và số thật", f"Đường chấm là số thật, hiện sau, {UNIT}")
+            ui.card_header(
+                f"{shown}: dự báo và số thật",
+                f"Đường chấm là số thật, hiện ra khi thời gian chạy tới. Nét đứt chỉ nối các mốc dự báo. {UNIT}",
+            )
         )
         st.echarts_chart(
             charts.forecast_chart(history, forecast, pollutant, selected=horizon, truth=future),
@@ -99,15 +102,13 @@ def replay_view(station: int, start: pd.Timestamp, end: pd.Timestamp, horizon: i
     with side_col:
         with st.container(border=True, height="stretch"):
             ui.card_header("Cảnh báo số đo", "24 giờ qua")
-            odd = history[history["anomaly"] != ""]
-            if odd.empty:
+            odd = ui.anomalies(history)
+            if not odd:
                 st.markdown(":green[**Bình thường**], chưa thấy số đo nghi lỗi.")
-            for _, row in odd.iterrows():
-                kind = row["anomaly"]
-                st.markdown(
-                    f":yellow[**{row['time']:%H:%M} · {POLLUTANTS[kind]} = {ui.number(row[kind])}**]\n\n"
-                    f"{row['anomaly_reason']}. Nghi lỗi cảm biến, không đưa vào model."
-                )
+            for item in odd:
+                title, note = ui.anomaly_text(item)
+                st.markdown(f":yellow[**{title}**]\n\n{note}")
+            st.caption("Nồng độ cao kéo dài nhiều giờ là ô nhiễm thật, được giữ lại để học và chấm điểm.")
         with st.container(border=True, height="stretch"):
             ui.card_header("Sai số từ lúc bắt đầu", f"Mốc {horizon} giờ")
             table = errors(station, start, pos, horizon)
@@ -120,7 +121,10 @@ def replay_view(station: int, start: pd.Timestamp, end: pd.Timestamp, horizon: i
                         name: st.column_config.TextColumn(alignment="right") for name in table
                     },
                 )
-                st.caption("MAE, µg/m³. Càng thấp càng tốt.")
+                st.caption(
+                    f"MAE, {UNIT}, càng thấp càng tốt. Chỉ tính trên các giờ đã chạy qua; "
+                    "kết quả trên cả tập Test xem ở trang So sánh model."
+                )
 
 
 # Khung chọn nằm ngoài fragment để đổi trạm hay mốc thì cả trang chạy lại.
@@ -146,7 +150,7 @@ with st.sidebar:
         persist_state="session",
     )
     horizon = ui.horizon_picker("Mốc dự báo")
-    st.caption("Mỗi bước tiến một giờ. Dự báo chỉ dùng dữ liệu đến giờ đang hiện.")
+    st.caption("Mỗi bước tiến một giờ. Dự báo chỉ dùng dữ liệu đến giờ đang hiện. Chỉ chọn được ngày trong tập Test.")
 
 ui.page_header(
     "Phát lại",
