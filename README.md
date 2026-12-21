@@ -33,3 +33,19 @@ Nhóm sẽ kiểm tra toàn bộ quy trình ở mốc 1 giờ trước khi mở 
 | 3 · Hồi quy và trực quan hóa | Huấn luyện Ridge và Lasso, chọn hệ số điều chuẩn và phân tích tác động của L2 và L1. Tổng hợp kết quả, phân tích sai số theo trạm và thời gian, xây dựng dashboard. |
 
 Cả nhóm thống nhất định dạng dữ liệu, cách chia tập và tiêu chí đánh giá. Mỗi thành viên kiểm thử và đánh giá mô hình mình phụ trách ở cả 5 mốc, viết báo cáo cho phần của mình.
+
+
+## Chạy giao diện
+
+Chạy trên Windows bằng PowerShell, từ thư mục gốc của repo:
+
+```powershell
+uv venv --python 3.12 .venv
+uv pip install -e ".[app,dev]"
+.venv\Scripts\python -m streamlit run app/streamlit_app.py
+.venv\Scripts\python -m pytest
+```
+
+Các con số trên giao diện hiện là **minh họa**, chưa phải kết quả thật của model. Cấu trúc thư mục, luồng dữ liệu và việc cần làm tiếp xem [docs/architecture.md](docs/architecture.md).
+
+Giao diện dựa trên forecasting-app trong [streamlit/demos](https://github.com/streamlit/demos) (repo này không có file giấy phép).
