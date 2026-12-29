@@ -7,6 +7,8 @@ from dataclasses import dataclass
 UNIT = "µg/m³"
 HORIZONS = (1, 6, 24)  # Dự báo trước bao nhiêu giờ
 HISTORY_HOURS = 24  # Số giờ gần nhất dùng làm đầu vào
+# Đầu Train, Validation, Test và mốc kết thúc loại trừ, theo giờ TP.HCM.
+PERIODS = ("2021-02-23", "2021-05-01", "2021-06-01", "2021-07-28")
 INTERVAL_LEVEL = 0.8  # Khoảng dao động chứa giá trị thật khoảng 80% số lần
 
 

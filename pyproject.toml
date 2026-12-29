@@ -11,6 +11,7 @@ dependencies = ["numpy>=1.26,<3", "pandas>=2.2,<4"]
 
 [project.optional-dependencies]
 app = ["streamlit>=1.68"]
+ml = ["pyarrow>=15", "scikit-learn>=1.4"]
 dev = ["pytest>=8"]
 
 [tool.setuptools.packages.find]

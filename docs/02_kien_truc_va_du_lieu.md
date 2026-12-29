@@ -1,6 +1,6 @@
 # 2. Kiến trúc và dữ liệu
 
-Tài liệu này mô tả luồng xử lý, các quy ước đã chốt và file trao đổi giữa các bước. **Backend trong `src/airguard/` chưa được viết.** Các mục có nhãn _Cần cập nhật_ là khung chung: thành viên phụ trách điền chi tiết khi làm xong phần đó (cách làm, tham số đã chọn, kết quả, hình minh họa).
+Tài liệu này mô tả luồng xử lý, các quy ước đã chốt và file trao đổi giữa các bước. Đã có bước xử lý dữ liệu trong `src/airguard/data/` và tạo đặc trưng, nhãn, chia tập trong `src/airguard/features/`. Các mục có nhãn _Cần cập nhật_ sẽ được bổ sung khi hoàn thành từng phần.
 
 ## 2.1 Luồng xử lý
 
@@ -9,14 +9,12 @@ Tài liệu này mô tả luồng xử lý, các quy ước đã chốt và file
 | Bước | Thư mục | Đầu ra |
 | --- | --- | --- |
 | Xử lý dữ liệu | `src/airguard/data/` | `data/processed/observations.parquet` |
-| Đặc trưng và chia tập | `src/airguard/features/` | Bảng mẫu Train, Validation, Test |
+| Đặc trưng và chia tập | `src/airguard/features/` | `data/processed/samples.parquet`, `data/processed/metadata.json` |
 | Huấn luyện | `src/airguard/models/` | Model đã lưu trong `models/` |
 | Đánh giá | `src/airguard/evaluation/` | `reports/predictions.parquet`, `reports/metrics.csv` |
 | Dashboard | `app/` | Chỉ đọc các file trên qua `app/utils/data.py` |
 
 ## 2.2 Dữ liệu
-
-_Cần cập nhật · Thành viên 1_
 
 **Đã chốt:**
 - Ghép HealthyAir với thời tiết Open-Meteo theo trạm và giờ.
@@ -25,12 +23,76 @@ _Cần cập nhật · Thành viên 1_
 - Đặc trưng chỉ dùng dữ liệu đến giờ phát hành dự báo, gồm 24 giờ gần nhất của số đo và thời tiết, giờ trong ngày và mã trạm.
 - Chia Train, Validation, Test **theo thời gian**. Bỏ mẫu có nhãn rơi sang tập kế tiếp. Chuẩn hóa chỉ học trên Train.
 
-**Các điểm đã biết của HealthyAir:**
-- Cột `date` có dạng ngày-tháng-năm (`%d-%m-%Y %H:%M`). Nếu để pandas tự đoán, ngày sẽ bị đảo với tháng. Cần truyền định dạng tường minh.
-- Trạm 1 chỉ có 2.227/7.892 dòng đủ ba chất, dòng cuối là 09/10/2021.
-- Trạm 5 có 2.523/7.431 dòng đủ ba chất, dòng cuối là 27/07/2021. Nếu tập Test nằm ở năm 2022 thì hai trạm này không có mẫu kiểm thử khi học chung. Nhóm cần chọn cách xử lý (ví dụ: đổi mốc cắt, hoặc báo cáo riêng hai trạm này) và ghi lại ở đây.
+### Đọc và ghép dữ liệu
 
-**Phần cần điền:** số dòng trước và sau làm sạch, quy tắc phát hiện số đo lỗi kèm ví dụ, mốc cắt Train, Validation, Test, danh sách đặc trưng.
+Từ thư mục gốc, kích hoạt môi trường Python 3.12 theo README rồi chạy lần đầu với kết nối mạng.
+
+```bash
+uv pip install -e ".[app,dev,ml]"
+python -m airguard.data.prepare --download
+```
+
+Lần sau dùng `python -m airguard.data.prepare` để chạy ngoại tuyến. Tham số và phản hồi gốc ở `data/raw/open_meteo/`. Bảng trung gian `data/processed/hourly_weather.parquet` giữ nguyên ô trống và số 0, chưa dùng làm `observations.parquet` cho dashboard. Hai thư mục dữ liệu sinh ra này được Git bỏ qua.
+
+Đọc `date` theo `%d-%m-%Y %H:%M` và quy ước giờ địa phương `Asia/Ho_Chi_Minh`. CSV có 52.548 dòng và 0 khóa trạm–giờ trùng. Bổ sung 16.967 giờ vắng giữa đầu và cuối chuỗi của từng trạm tạo thành 69.515 dòng. [Bảng kiểm kê](../reports/data_quality.csv) đếm riêng các ô thiếu và số 0 trên dòng gốc.
+
+| Trạm | Dòng gốc | Giờ vắng | Khoảng trống dài nhất (giờ) | Dòng đủ ba chất | Ngày cuối đủ ba chất |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1 | 7.892 | 3.697 | 1.983 | 2.227 | 09/10/2021 |
+| 2 | 9.357 | 2.232 | 240 | 9.357 | 21/06/2022 |
+| 3 | 8.418 | 3.171 | 647 | 8.417 | 21/06/2022 |
+| 4 | 9.951 | 1.638 | 173 | 9.915 | 21/06/2022 |
+| 5 | 7.431 | 4.158 | 1.824 | 2.523 | 27/07/2021 |
+| 6 | 9.499 | 2.071 | 208 | 9.499 | 21/06/2022 |
+
+Tất cả trạm vẫn có dòng đến 21/06/2022. Dữ liệu [Open-Meteo ERA5](https://open-meteo.com/en/docs/historical-weather-api) ghép một-một theo trạm và giờ, khớp 100% tại cả sáu trạm. Bốn biến gồm nhiệt độ 2 m (°C), độ ẩm tương đối 2 m (%), gió 10 m (m/s) và `rain` (mm mưa lỏng cộng dồn trong giờ vừa qua). Trạm 1, 4, 5, 6 cùng ô lưới (10,75°B, 106,75°Đ), trạm 2, 3 cùng ô (10,75°B, 106,50°Đ). Đây là thời tiết tái phân tích, cần kiểm tra độ trễ nếu dùng dự báo trực tiếp.
+
+### Căn cứ chọn mốc chia cho sáu trạm
+
+Chia tuần tự theo thời gian để mô phỏng dự báo tương lai. [Hyndman và Athanasopoulos, Forecasting: Principles and Practice, chương 5](https://otexts.com/fpp3/toolbox.html#training-and-test-sets) nêu khoảng 20% cho Test như một thông lệ tùy độ dài chuỗi và tầm dự báo. Tỷ lệ ở đây xuất phát từ độ phủ nhãn theo trạm. Mẫu sơ bộ cần đủ ba chất tại giờ phát và ba giờ đích (+1, +6, +24 giờ), tất cả cùng tập.
+
+| Tập | Khoảng ngày năm 2021, kể cả hai đầu | Ngày lịch | Mẫu sơ bộ | Tỷ lệ mẫu |
+| --- | --- | ---: | ---: | ---: |
+| Train | 23/02 – 30/04 | 67 | 4.790 | 36,63% |
+| Validation | 01/05 – 31/05 | 31 | 3.793 | 29,01% |
+| Test | 01/06 – 27/07 | 57 | 4.493 | 34,36% |
+
+Chọn tháng 5 trọn vẹn để chọn cấu hình vì cả sáu trạm có 464–701 mẫu Validation mỗi trạm. Giữ tháng 6 trong Test giúp trạm 1 có 204 mẫu thay vì 66 nếu chỉ dùng 01–27/07. Dừng ở 27/07 vì sau ngày đó trạm 5 hết nhãn đầy đủ. Nếu dùng Test quý II/2022, trạm 1 và 5 đều vắng mặt. [Bảng so sánh mốc cắt](../reports/sample_coverage.csv) dùng ngày kết thúc loại trừ.
+
+Đổi lại, Train ngắn và kết quả không đại diện cho cả năm. Các mốc trên đã được ghi trong [quy ước chia tập](03_quy_uoc_chia_tap.md) trước khi chọn ngưỡng làm sạch. Đây là số liệu trước khi kiểm tra lịch sử và làm sạch nhãn. [Số liệu sau lọc](#tập-mẫu-chung-và-chuẩn-hóa) dùng cho huấn luyện và đánh giá. Giữ riêng giai đoạn muộn nếu đánh giá thêm bốn trạm có đủ nhãn.
+
+### Làm sạch và cảnh báo
+
+Sau bước ghép, chạy `python -m airguard.data.quality`. Quy tắc học riêng cho từng chất từ [biến động tuyệt đối giữa hai giờ liền nhau trên Train](../reports/train_profile.csv). Tại giờ t, cảnh báo nếu mức tăng vượt phân vị 99,5%. Chỉ xác nhận nghi lỗi khi t+1 thuộc cùng tập và số đo quay về cách mức t−1 không quá phân vị 75% của biến động. Ví dụ PM2.5 tăng từ 17,47 lên 50,18 rồi về 19,49 µg/m³. Đỉnh kéo dài hoặc thiếu giờ sau chưa đủ để kết luận.
+
+Giữ đủ 69.515 dòng và [gắn cờ 31 giờ nghi lỗi](../reports/cleaning_counts.csv), trong đó có 7 giờ ở giai đoạn thí nghiệm. [Thử trên Validation](../reports/cleaning_validation.csv) cho thấy điền thêm giờ thứ hai tăng sai số ở cả ba chất và chỉ thêm 17 giờ đủ đầu vào. Do đó chỉ điền tối đa 1 giờ trong cùng trạm.
+
+- `observations.parquet` giữ nguyên số đo gốc và cờ hồi cứu. Khi tích hợp giao diện, dùng `observations_as_of` với ngưỡng Train để thay cờ tại giờ phát bằng cảnh báo tạm thời, kể cả khi đỉnh sau đó kéo dài. Nếu nhiều cờ, hiển thị chất đầu tiên theo thứ tự trong `POLLUTANTS`.
+- `labels.parquet` lưu cả ba cờ riêng và che đúng ô nghi lỗi. Không điền giá trị thiếu cho nhãn.
+- `inputs.parquet` giữ giá trị hiện tại và cột `previous_*` cho giờ trước đã kiểm tra. Tính lịch sử 23 giờ từ `previous_*` trên lưới liên tục của từng trạm. Chỉ lọc theo `ready` sau khi tạo đặc trưng. Cờ này chưa kiểm tra 9 nhãn hay Same-hour.
+
+### Đặc trưng và nhãn
+
+Sau khi làm sạch, chạy `python -m airguard.features.build` để tạo `data/processed/features.parquet`. [Thứ tự 63 cột X](03_quy_uoc_chia_tap.md#thứ-tự-đặc-trưng-dùng-chung) được định nghĩa bằng `FEATURE_COLUMNS`. Với mỗi biến, lấy giá trị tại t, các độ trễ 1, 3, 6, 12 giờ và trung bình của 3, 6, 24 điểm tính đến t. Cộng thêm giờ phát và 6 cột chỉ báo trạm. Mỗi cửa sổ phải đủ số điểm sau khi xử lý thiếu ở bước trước.
+
+Tại mỗi khóa `(station, issued_at)`, lấy nhãn từ `labels.parquet` cùng trạm tại đúng t+1, t+6 và t+24 giờ. Mỗi mốc có ba cột theo thứ tự PM2.5, NO₂, O₃. Giữ nguyên NaN cho đến khi chọn tập mẫu chung. Các cột `ready`, khóa và nhãn đều nằm ngoài X.
+
+[Bảng kiểm kê theo trạm](../reports/feature_coverage.csv) gồm toàn bộ thời gian quan trắc. Có 36.047 giờ đủ lịch sử và đầu vào hiện tại, trong đó 32.238 giờ đủ cả 9 nhãn.
+### Tập mẫu chung và chuẩn hóa
+
+Sau khi có cả `features.parquet` và `baselines.parquet`, chạy `python -m airguard.features.split`. Chỉ giữ giờ phát trong kỳ 23/02–27/07/2021. Với mỗi tập, bỏ giờ phát có nhãn xa nhất chạm hoặc vượt biên cuối, sau đó kiểm tra đủ lịch sử, 63 đặc trưng, 9 nhãn và 9 dự báo của từng baseline. Lịch sử đã biết trước giờ phát được phép đi qua biên đầu tập.
+
+| Tập | Giờ theo trạm | Loại do vượt biên | Thiếu đầu vào | Thiếu nhãn | Thiếu baseline | Còn lại |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Train | 9.503 | 144 | 4.882 | 824 | 0 | 3.653 |
+| Validation | 4.464 | 144 | 638 | 142 | 0 | 3.540 |
+| Test | 8.208 | 144 | 3.761 | 694 | 0 | 3.609 |
+
+[Thống kê từng trạm](../reports/split_counts.csv) chỉ tính nguyên nhân đầu tiên khiến mỗi dòng bị loại. Tất cả 6 trạm đều có mẫu trong cả ba tập. Trạm 1 còn 93 mẫu Test nên cần trình bày số mẫu kèm kết quả từng trạm.
+
+- `samples.parquet` chứa 10.802 dòng ở đơn vị gốc, sắp theo giờ phát rồi mã trạm. Cột `split` đánh dấu `train`, `validation`, `test`. Khóa duy nhất là `station, issued_at`.
+- `metadata.json` lưu mốc chia, số mẫu, thứ tự các cột và tham số của bốn bộ `StandardScaler`. Một bộ dành cho X, một bộ cho ba nhãn tại mỗi mốc 1, 6, 24 giờ. Các bộ chuẩn hóa chỉ học từ 3.653 dòng Train.
+- Dùng [hướng dẫn đọc mẫu](03_quy_uoc_chia_tap.md#lấy-x-và-y) để nạp lại các bộ chuẩn hóa. Khi chấm điểm, dùng giá trị gốc và ghép bằng khóa `station, issued_at, horizon, pollutant`.
 
 ## 2.3 Model
 
@@ -42,7 +104,18 @@ _Cần cập nhật · Thành viên 1, 2, 3 theo bảng ở mục 2.7_
 - Các model đối chiếu: giữ số hiện tại, số cùng giờ của ngày gần nhất, cây quyết định đa nhiệm, Linear Regression, Ridge, Lasso, SVR. Tên hiển thị khai báo trong `MODELS` ở `src/airguard/config.py`.
 - Tham số chỉ được chọn trên Validation.
 
-**Phần cần điền:** tham số đã thử và đã chọn của từng model, thời gian huấn luyện, mức quan trọng của đặc trưng.
+### Hai mốc đối chiếu
+
+Sau bước làm sạch, chạy `python -m airguard.models.baselines`. Cả hai cách dự báo đều dùng số đo gốc của cùng trạm và cùng chất, theo giờ TP.HCM. Không cần huấn luyện.
+
+- `persistence` dùng số tại giờ phát t cho mọi mốc. Nếu số đo tại t bị thiếu thì dự báo của chất đó để trống.
+- `same_hour` lấy số đo tại t+h−24 giờ. Nếu thiếu hoặc đã xác nhận nghi lỗi, lùi từng ngày đến khi gặp số hợp lệ cùng giờ đích. Không tìm được thì để trống. Với h = 24 và có số tại t, cả hai baseline đều dùng số đo tại t vì lúc đó chưa thể biết kết quả kiểm tra ở t+1.
+
+Bảng trung gian `data/processed/baselines.parquet` có một dòng cho mỗi `(station, issued_at, horizon, pollutant, model)`. Cột `y_pred` ghi nồng độ dự báo (µg/m³), `source_time` ghi giờ quan trắc đã dùng. Dùng hai bảng `observations.parquet` và `labels.parquet` để giữ số hiện tại, đồng thời loại đúng các ô lịch sử nghi lỗi theo từng chất.
+
+[Bảng kiểm kê baseline](../reports/baseline_coverage.csv) đếm số giờ phát theo trạm. Cột `both_complete` yêu cầu mỗi baseline có đủ 9 dự báo. Cột `uses_older_day` đếm giờ có ít nhất một dự báo Same-hour phải lùi thêm ngày. Khi đánh giá, chỉ lấy các khóa chung của tập đã chia. Trên dashboard, cột `baseline` lấy từ `persistence`.
+
+**Cần bổ sung cho các mô hình học máy** — Tham số đã thử và đã chọn, thời gian huấn luyện và mức quan trọng của đặc trưng nếu có.
 
 ## 2.4 Đánh giá
 
