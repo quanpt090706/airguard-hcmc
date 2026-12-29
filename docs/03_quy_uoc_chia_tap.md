@@ -1,41 +1,99 @@
 # Quy ước chia tập dữ liệu cho cả nhóm
 
-**Quân chuẩn bị và chia dữ liệu một lần. Long và Hoàng Anh dùng chung các tập đã chia cho tất cả mô hình.** Giữ nguyên danh sách mẫu của từng tập để khi so sánh, mọi mô hình đều dự báo cho cùng trạm, cùng giờ và cùng chất.
+**Dùng cùng 10.802 mẫu cho tất cả mô hình.** Mỗi dòng là một cặp `(station, issued_at)` và có 9 nhãn, gồm PM2.5, NO₂, O₃ sau 1, 6 và 24 giờ. Đọc cột `split` để chọn tập. Không chia lại, xáo trộn giữa các tập hay lọc riêng từng mô hình.
 
 ## Mốc thời gian dùng chung
 
-Tất cả các trạm dùng giờ TP.HCM (UTC+7). Các khoảng dưới đây tính cả ngày đầu và ngày cuối.
+Giờ TP.HCM (UTC+7), tính cả ngày đầu và ngày cuối. Giờ phát và cả ba giờ đích phải cùng tập. Ví dụ, dự báo phát lúc 08h ngày 30/04 có nhãn 24 giờ rơi vào tháng 5 nên bị loại. Lịch sử trước đầu tập vẫn dùng được nếu đã biết lúc phát.
 
-| Tập | Thời gian | Mẫu sơ bộ | Dùng để làm gì? |
-| --- | --- | ---: | --- |
-| Train | 23/02 – 30/04/2021 | 4.790 | Học tham số chuẩn hóa và huấn luyện mô hình |
-| Validation | 01/05 – 31/05/2021 | 3.793 | Chọn cấu hình mô hình và tính khoảng dự báo cho Random Forest |
-| Test | 01/06 – 27/07/2021 | 4.493 | Đánh giá sau khi chốt cấu hình của tất cả mô hình |
+| Tập | Thời gian năm 2021 | Mẫu đã lọc | Tỷ lệ | Mục đích |
+| --- | --- | ---: | ---: | --- |
+| `train` | 23/02 – 30/04 | 3.653 | 33,82% | Học tham số chuẩn hóa và huấn luyện |
+| `validation` | 01/05 – 31/05 | 3.540 | 32,77% | Chọn cấu hình và hiệu chỉnh khoảng dự báo cho RF |
+| `test` | 01/06 – 27/07 | 3.609 | 33,41% | Đánh giá sau khi khóa cấu hình |
 
-Một mẫu ứng với một trạm tại giờ phát dự báo `t`. Nhóm dự báo PM2.5, NO₂ và O₃ sau 1, 6 và 24 giờ, tổng cộng 9 giá trị. Số mẫu trên được đếm khi đủ ba chất tại `t` và cả ba giờ đích. Số mẫu cuối cùng có thể giảm sau khi làm sạch và kiểm tra dữ liệu đầu vào.
+| Tập / Trạm | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Train | 597 | 440 | 487 | 808 | 733 | 588 |
+| Validation | 650 | 588 | 607 | 666 | 464 | 565 |
+| Test | 93 | 739 | 667 | 829 | 530 | 751 |
 
 ## Vì sao chọn các mốc này?
 
-Nhóm cần đánh giá dự báo tương lai trên cả 6 trạm. Tỷ lệ Train, Validation và Test lần lượt là 36,63%, 29,01% và 34,36% theo số mẫu sơ bộ. Tỷ lệ này phụ thuộc vào số giờ có đủ dữ liệu ở từng trạm.
+[Khảo sát ban đầu](../reports/sample_coverage.csv) cho thấy tháng 5 có đủ dữ liệu để chọn cấu hình ở cả 6 trạm. Đưa tháng 6 vào Test giúp trạm 1 có 204 mẫu sơ bộ thay vì 66 nếu chỉ dùng 01–27/07. Ngày 27/07 là ngày cuối trạm 5 có đủ ba chất. Nếu dùng Test năm 2022 thì mất cả trạm 1 và 5.
 
-- Tháng 5 có từ 464 đến 701 mẫu Validation ở mỗi trạm, giúp nhóm kiểm tra cấu hình trên cả 6 trạm.
-- Bắt đầu Test từ tháng 6 giúp trạm 1 có 204 mẫu. Nếu chỉ lấy từ 01/07 đến 27/07, trạm này còn 66 mẫu.
-- Ngày 27/07/2021 là ngày cuối trạm 5 có đủ ba chất. Nếu chuyển Test sang năm 2022, cả trạm 1 và trạm 5 đều thiếu nhãn để đánh giá chung.
+Sau khi kiểm tra lịch sử 24 giờ, trạm 1 còn 93 mẫu Test. Khi báo cáo theo trạm, ghi kèm số mẫu để người đọc thấy chênh lệch độ phủ. Xem [số dòng bị loại theo từng điều kiện](../reports/split_counts.csv). Các mốc này ưu tiên đánh giá đủ sáu trạm, giới hạn kết luận trong giai đoạn khảo sát.
 
-Đổi lại, thời gian huấn luyện ngắn và kết quả chỉ phản ánh giai đoạn được đánh giá.
+## Tái tạo và kiểm tra dữ liệu
 
-## Khi nhận dữ liệu
+Git bỏ qua `data/processed/`. Từ thư mục gốc với môi trường Python 3.12 đã kích hoạt, chạy các lệnh dưới đây. Nếu đã có bộ dữ liệu Open-Meteo lưu cục bộ, bỏ `--download` để dùng lại.
 
-| Thành viên | Công việc |
-| --- | --- |
-| Quân | Bàn giao các tập đã chia, danh sách và thứ tự đặc trưng, nhãn, bộ chuẩn hóa, số mẫu từng trạm và hướng dẫn tái tạo dữ liệu. |
-| Long | Dùng cùng mẫu và đặc trưng cho Decision Tree, Random Forest học chung và học riêng. Chọn cấu hình trên Validation. |
-| Hoàng Anh | Dùng cùng các tập cho Ridge, Lasso và SVR. Đối chiếu trạm, giờ phát, mốc dự báo và chất trước khi tính MAE, RMSE và R² cho cả nhóm. |
+```bash
+uv pip install -e ".[app,dev,ml]"
+python -m airguard.data.prepare --download
+python -m airguard.data.quality
+python -m airguard.features.build
+python -m airguard.models.baselines
+python -m airguard.features.split
+```
 
-**Không tự chia ngẫu nhiên hoặc lọc riêng từng mô hình.** Nếu một mô hình thiếu mẫu, báo lại khóa `(station, issued_at)` để cả nhóm kiểm tra trước khi so sánh.
+Đối chiếu số mẫu theo trạm với bảng trên. Nếu lệch, kiểm tra phiên bản mã, dữ liệu thời tiết và `reports/split_counts.csv` trước khi so sánh. Dùng hai file sau cùng nhau trong `data/processed/`.
 
-Chỉ dùng thông tin đã biết đến giờ `t` để tạo đầu vào. Giờ phát và cả ba giờ đích phải thuộc cùng một tập. Ví dụ, dự báo phát lúc 08h ngày 30/04 có nhãn 24 giờ vào 08h ngày 01/05. Quân sẽ loại mẫu này khi chia tập để Train không dùng nhãn của Validation.
+- `samples.parquet` chứa khóa, cột `split`, X và Y ở đơn vị gốc. Mỗi dòng đủ đầu vào, 9 nhãn và 9 dự báo của từng baseline.
+- `metadata.json` chứa mốc chia, thứ tự cột, số mẫu, tham số chuẩn hóa X và ba bộ tham số chuẩn hóa Y theo từng mốc. Mọi tham số chỉ học từ Train.
 
-**Tình trạng bàn giao** — Đã kiểm kê dữ liệu và ghép thời tiết. Các tập huấn luyện, xác thực và kiểm thử đang được chuẩn bị. Thư mục `data/processed/` được Git bỏ qua nên khi bàn giao, Quân sẽ kèm lệnh tái tạo và số mẫu để cả nhóm đối chiếu.
+## Thứ tự đặc trưng dùng chung
+
+**Long và Hoàng Anh dùng cùng danh sách `FEATURE_COLUMNS`** trong [features/build.py](../src/airguard/features/build.py) cho tất cả mô hình. Mỗi dòng có 63 cột X theo thứ tự dưới đây. Trong mỗi nhóm 7 biến, thứ tự là `pm25, no2, o3, temperature, humidity, wind_speed, rain`.
+
+| Vị trí | Nội dung | Ví dụ |
+| --- | --- | --- |
+| 1–7 | Giá trị hiện tại | `pm25` |
+| 8–35 | Trễ 1, 3, 6, 12 giờ, mỗi độ trễ gồm 7 biến | `pm25_lag_1h` |
+| 36–56 | Trung bình 3, 6, 24 giờ, mỗi cửa sổ gồm 7 biến và tính cả giờ phát | `pm25_mean_3h` |
+| 57 | Giờ địa phương từ 0 đến 23 | `hour` |
+| 58–63 | Sáu cột chỉ báo trạm, chỉ một cột bằng 1 | `station_1` đến `station_6` |
+
+## Lấy X và Y
+
+Ví dụ dưới đây lấy dữ liệu Train cho mốc 6 giờ. Chuyển sang `validation` hoặc `test` bằng cách thay giá trị lọc ở cột `split`. Giữ nguyên các bộ chuẩn hóa đã nạp.
+
+```python
+from airguard.features.build import FEATURE_COLUMNS, target_columns
+from airguard.features.split import load_dataset
+
+samples, scaler_x, scaler_y = load_dataset()
+assert samples.groupby("split").size().to_dict() == {
+    "train": 3653, "validation": 3540, "test": 3609,
+}
+h = 6
+train = samples.loc[samples["split"] == "train"]
+keys = train[["station", "issued_at"]]
+X = train[FEATURE_COLUMNS]
+Y = train[target_columns((h,))]
+X_scaled = scaler_x.transform(X)
+Y_scaled = scaler_y[h].transform(Y)
+```
+
+- **Long** dùng cùng X cho RF chung và RF riêng. Mô hình chung dùng ba cột `Y_scaled` theo thứ tự PM2.5, NO₂, O₃. Mô hình riêng lấy từng cột, giữ nguyên thứ tự dòng. Với Thử tay, khi tăng một biến hiện tại một lượng Δ, tăng ba trung bình trượt của biến đó lần lượt Δ/3, Δ/6, Δ/24. Giữ nguyên các độ trễ.
+- **Hoàng Anh** dùng `X_scaled` cho hồi quy và SVR. Với SVR lấy một cột nhãn mỗi lần. Nếu mô hình dự báo trên thang chuẩn hóa, ghép đủ ba cột đúng thứ tự rồi dùng `scaler_y[h].inverse_transform(dự_báo)` để đổi về µg/m³ trước khi tính sai số.
+
+## Ghép với nhãn thật
+
+`truth_table` trả một dòng cho mỗi trạm, giờ phát, mốc và chất. Ví dụ kiểm tra các dự báo Persistence trên Validation. Bảng baseline có cả giờ ngoài tập chung nên bắt đầu phép ghép từ bảng nhãn đã lọc.
+
+```python
+import pandas as pd
+from airguard.features.split import truth_table
+from airguard.models.baselines import FORECAST_KEYS
+
+truth = truth_table(samples.loc[samples["split"] == "validation"])
+baseline = pd.read_parquet("data/processed/baselines.parquet")
+pred = baseline.loc[baseline["model"] == "persistence"]
+checked = truth.merge(pred, on=FORECAST_KEYS, how="left", validate="one_to_one")
+assert len(checked) == 3540 * 9 and checked["y_pred"].notna().all()
+```
+
+Lặp lại theo từng mô hình. Nếu thiếu dự báo, đối chiếu các khóa bị thiếu trước khi tính điểm. Cột `baseline` trên dashboard lấy từ Persistence.
 
 Xem thêm [phân công thành viên](../README.md) và [kiến trúc, dữ liệu trao đổi giữa các bước](02_kien_truc_va_du_lieu.md).
