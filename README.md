@@ -13,11 +13,11 @@
 
 </div>
 
-| Thành viên | Mã số sinh viên | Phụ trách |
+| Thành viên | Phụ trách | Công việc cụ thể |
 | --- | --- | --- |
-| _(điền tên)_ | _(điền MSSV)_ | 1 · Dữ liệu và mô hình cơ sở |
-| _(điền tên)_ | _(điền MSSV)_ | 2 · Mô hình cây và học đa nhiệm |
-| _(điền tên)_ | _(điền MSSV)_ | 3 · Hồi quy, đánh giá và dashboard |
+| **Quân** | **Data Engineering & Baseline Modeling**<br>Dữ liệu đầu vào và mô hình tham chiếu. | Data Processing<br>Data Cleaning và Anomaly Detection<br>Feature Engineering<br>Train / Validation / Test Split<br>Persistence và Same-hour Baseline<br>Linear Regression |
+| **Long** | **Tree-based & Multi-task Learning**<br>Mô hình Machine Learning chính. | Decision Tree Regression<br>Random Forest Multi-task<br>Random Forest Single-task<br>Hyperparameter Tuning<br>Feature Importance<br>Prediction Interval cho Random Forest<br>What-if Prediction |
+| **Hoàng Anh** | **Alternative Models & Evaluation System**<br>Các mô hình đối chiếu và hệ thống đánh giá kết quả. | Ridge Regression<br>Lasso Regression<br>Support Vector Regression (SVR)<br>Evaluation Framework<br>Tổng hợp Predictions và Metrics<br>Kết nối kết quả thực nghiệm với Dashboard |
 
 ## Mục lục
 
