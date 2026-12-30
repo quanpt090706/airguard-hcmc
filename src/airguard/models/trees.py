@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -95,6 +96,18 @@ def predict_what_if(
     conditions: Mapping[str, float],
 ) -> pd.DataFrame:
     """Dự báo gốc và giả định; đổi giá trị hiện tại và các trung bình chứa nó."""
+    changed = _changed_row(row, conditions)
+    original = np.asarray(model.predict(row)).reshape(1, -1)
+    scenario = np.asarray(model.predict(changed)).reshape(1, -1)
+    if original.shape[1] != len(POLLUTANTS) or scenario.shape[1] != len(POLLUTANTS):
+        raise ValueError("What-if cần Random Forest đa nhiệm với ba đầu ra")
+    base = np.asarray(scaler_y.inverse_transform(original))[0]
+    value = np.asarray(scaler_y.inverse_transform(scenario))[0]
+    return pd.DataFrame({"pollutant": list(POLLUTANTS), "base": base, "value": value})
+
+
+def _changed_row(row: pd.DataFrame, conditions: Mapping[str, float]) -> pd.DataFrame:
+    """Áp dụng đúng các thay đổi mà dữ liệu đầu vào lúc phát sẽ có."""
     if len(row) != 1 or list(row.columns) != FEATURE_COLUMNS:
         raise ValueError("Cần đúng một dòng với 63 đặc trưng theo thứ tự chung")
     if set(conditions) - WHAT_IF_CONDITIONS:
@@ -108,14 +121,46 @@ def predict_what_if(
         for hours in (3, 6, 24):
             column = f"{name}_mean_{hours}h"
             changed.loc[:, column] = float(row.iloc[0][column]) + delta / hours
+    return changed
 
-    original = np.asarray(model.predict(row)).reshape(1, -1)
-    scenario = np.asarray(model.predict(changed)).reshape(1, -1)
-    if original.shape[1] != len(POLLUTANTS) or scenario.shape[1] != len(POLLUTANTS):
-        raise ValueError("What-if cần Random Forest đa nhiệm với ba đầu ra")
-    base = np.asarray(scaler_y.inverse_transform(original))[0]
-    value = np.asarray(scaler_y.inverse_transform(scenario))[0]
-    return pd.DataFrame({"pollutant": list(POLLUTANTS), "base": base, "value": value})
+
+def _test_row(
+    samples: pd.DataFrame, station: int, issued_at: pd.Timestamp
+) -> tuple[pd.DataFrame, pd.Timestamp]:
+    """Chọn đúng một mẫu dự báo Test và chuẩn hóa giờ TP.HCM."""
+    time = pd.Timestamp(issued_at)
+    time = (
+        time.tz_localize(TIMEZONE) if time.tzinfo is None else time.tz_convert(TIMEZONE)
+    )
+    selected = samples.loc[
+        samples.split.eq("test")
+        & samples.station.eq(station)
+        & samples.issued_at.eq(time),
+        FEATURE_COLUMNS,
+    ]
+    if len(selected) != 1:
+        raise ValueError("Không tìm thấy đúng một mẫu Test cho trạm và giờ đã chọn")
+    return selected, time
+
+
+def _forest_value(
+    model: RandomForestRegressor,
+    row: pd.DataFrame,
+    scaler_y: StandardScaler,
+    pollutant_index: int,
+    forest: str,
+) -> float:
+    """Đổi một đầu ra RF chung hoặc riêng về đơn vị nồng độ gốc."""
+    predicted = np.asarray(model.predict(row)).reshape(-1)
+    if forest == "rf_multi":
+        original = np.asarray(
+            scaler_y.inverse_transform(predicted.reshape(1, -1))
+        ).reshape(-1)
+        return float(original[pollutant_index])
+    return float(
+        predicted[0] * scaler_y.scale_[pollutant_index]
+        + scaler_y.mean_[pollutant_index]
+    )
 
 
 def what_if_at(
@@ -130,17 +175,70 @@ def what_if_at(
         raise ValueError("Mốc dự báo không hợp lệ")
     root = Path.cwd() if root is None else root
     samples, _, scalers_y = load_dataset(root / "data" / "processed")
-    time = pd.Timestamp(issued_at)
-    time = (
-        time.tz_localize(TIMEZONE) if time.tzinfo is None else time.tz_convert(TIMEZONE)
-    )
-    selected = samples.loc[
-        samples.split.eq("test")
-        & samples.station.eq(station)
-        & samples.issued_at.eq(time),
-        FEATURE_COLUMNS,
-    ]
-    if len(selected) != 1:
-        raise ValueError("Không tìm thấy đúng một mẫu Test cho trạm và giờ đã chọn")
+    selected, _ = _test_row(samples, station, issued_at)
     model = joblib.load(model_path(root, "rf_multi", horizon))
     return predict_what_if(model, selected, scalers_y[horizon], conditions)
+
+
+def what_if_blend_at(
+    station: int,
+    issued_at: pd.Timestamp,
+    horizon: int,
+    conditions: Mapping[str, float],
+    root: Path | None = None,
+) -> pd.DataFrame:
+    """What-if khớp với rf_blend, kể cả baseline Persistence thay đổi."""
+    if horizon not in HORIZONS:
+        raise ValueError("Mốc dự báo không hợp lệ")
+    root = Path.cwd() if root is None else root
+    samples, _, scalers_y = load_dataset(root / "data" / "processed")
+    selected, time = _test_row(samples, station, issued_at)
+    changed = _changed_row(selected, conditions)
+    manifest = json.loads(
+        (root / "models" / "tree_manifest.json").read_text(encoding="utf-8")
+    )
+    choices = {
+        (item["horizon"], item["pollutant"]): item
+        for item in manifest["blend_selection"]
+    }
+    baseline = pd.read_parquet(
+        root / "data" / "processed" / "baselines.parquet",
+        columns=["station", "issued_at", "horizon", "pollutant", "model", "y_pred"],
+    )
+    result = []
+    for index, pollutant in enumerate(POLLUTANTS):
+        choice = choices[horizon, pollutant]
+        forest = choice["forest"]
+        model = joblib.load(
+            model_path(
+                root, forest, horizon, pollutant if forest == "rf_single" else None
+            )
+        )
+
+        found = baseline.loc[
+            baseline.station.eq(station)
+            & baseline.issued_at.eq(time)
+            & baseline.horizon.eq(horizon)
+            & baseline.pollutant.eq(pollutant)
+            & baseline.model.eq(choice["baseline"]),
+            "y_pred",
+        ]
+        if len(found) != 1 or not np.isfinite(found.iloc[0]):
+            raise ValueError("Không tìm thấy đúng một baseline cho dự báo kết hợp")
+        base_baseline = float(found.iloc[0])
+        changed_baseline = base_baseline
+        if choice["baseline"] == "persistence" and pollutant in conditions:
+            changed_baseline = float(conditions[pollutant])
+        weight = float(choice["forest_weight"])
+        result.append(
+            {
+                "pollutant": pollutant,
+                "base": weight
+                * _forest_value(model, selected, scalers_y[horizon], index, forest)
+                + (1 - weight) * base_baseline,
+                "value": weight
+                * _forest_value(model, changed, scalers_y[horizon], index, forest)
+                + (1 - weight) * changed_baseline,
+            }
+        )
+    return pd.DataFrame(result)

@@ -24,6 +24,19 @@ Giờ TP.HCM (UTC+7), tính cả ngày đầu và ngày cuối. Giờ phát và 
 
 Sau khi kiểm tra lịch sử 24 giờ, trạm 1 còn 93 mẫu Test. Khi báo cáo theo trạm, ghi kèm số mẫu để người đọc thấy chênh lệch độ phủ. Xem [số dòng bị loại theo từng điều kiện](../reports/split_counts.csv). Các mốc này ưu tiên đánh giá đủ sáu trạm, giới hạn kết luận trong giai đoạn khảo sát.
 
+**Đánh đổi giữa Train và độ phủ Test:** 3.653 mẫu Train (33,82%) là số mẫu *sau lọc*, không phải chỉ tải 33,82% dữ liệu gốc. CSV HealthyAir trên máy có 52.548 dòng từ 6 trạm đến 21/06/2022; cache ERA5 bao phủ mọi giờ theo từng trạm và không thiếu bốn biến thời tiết. Phần lớn dòng ngoài tập học bị loại do mốc thời gian dùng chung hoặc thiếu số đo/đặc trưng/nhãn; không điền số đo giả để tăng số lượng. Tập Train ngắn là giới hạn của thiết kế giữ đủ sáu trạm và cùng khóa cho mọi model, cần nói rõ khi thuyết trình.
+
+Kiểm kê các mốc khác bằng đúng điều kiện lọc của `select_samples` (chỉ thay hai biên Train/Validation để phân tích, **không đổi tập chính thức**):
+
+| Kết thúc Train / Validation | Train | Validation | Test | Test trạm 1 |
+| --- | ---: | ---: | ---: | ---: |
+| 01/05 / 01/06 · đang dùng | 3.653 | 3.540 | 3.609 | 93 |
+| 10/05 / 10/06 | 4.949 | 2.954 | 2.872 | 71 |
+| 15/05 / 15/06 | 5.669 | 2.693 | 2.519 | 50 |
+| 01/06 / 01/07 | 7.337 | 2.185 | 1.333 | 22 |
+
+Không có tỷ lệ Train/Validation/Test tối ưu chung cho mọi chuỗi thời gian. Tăng Train bằng cách đẩy biên về sau làm phần kiểm thử của trạm 1 rất mỏng; dùng năm 2022 cho Test thì trạm 1 và 5 không còn đủ nhãn. Phương án đổi mốc cần cả nhóm chốt lại và chạy lại **mọi** mô hình trên cùng khóa, không chỉ riêng TV2. Với quy ước hiện tại, mô hình cây dùng 2.015 mẫu đầu Validation để chọn tham số/trọng số, bỏ 141 mẫu sát biên 16/05 để nhãn 24 giờ không tràn sang phần sau, và dùng 1.384 mẫu cuối để hiệu chỉnh khoảng. Test không dùng để fit, chọn tham số hay trọng số.
+
 ## Tái tạo và kiểm tra dữ liệu
 
 Git bỏ qua `data/processed/`. Từ thư mục gốc với môi trường Python 3.12 đã kích hoạt, chạy các lệnh dưới đây. Nếu đã có bộ dữ liệu Open-Meteo lưu cục bộ, bỏ `--download` để dùng lại.

@@ -120,27 +120,29 @@ Bảng trung gian `data/processed/baselines.parquet` có một dòng cho mỗi `
 Sau khi tạo `samples.parquet` và `metadata.json` theo [quy ước chia tập](03_quy_uoc_chia_tap.md), chạy `python -m airguard.models.train_trees` tại thư mục gốc. Mã huấn luyện ở `src/airguard/models/trees.py` và `train_trees.py`. Lệnh tạo 3 cây đa nhiệm, 3 RF đa nhiệm và 9 RF đơn nhiệm; mỗi mốc 1, 6, 24 giờ dùng một model chung cho ba chất và một model riêng cho từng chất.
 
 - Tất cả model học trên đúng 3.653 dòng Train, cùng 63 cột `FEATURE_COLUMNS`. Nhãn được chuẩn hóa bằng bộ `Y_h` học trên Train để ba chất có trọng số tương đương khi xây cây; dự báo được đổi về µg/m³ trước khi tính sai số. RF riêng dùng cùng các dòng và thứ tự X, chỉ lấy một cột nhãn.
-- Cây thử 8 cấu hình `max_depth` và `min_samples_leaf`. RF thử 8 cấu hình độ sâu, số mẫu tối thiểu ở lá và tỷ lệ đặc trưng với 96 cây; hai cấu hình có MAE chuẩn hóa thấp nhất được huấn luyện lại với 320 cây. Cấu hình cuối chọn bằng MAE trên Validation, lấy trung bình ba chất ở model đa nhiệm. `random_state=42`; không dùng Test để chọn tham số.
-- Nửa độ rộng khoảng 80% cho RF đa nhiệm là phân vị sai số tuyệt đối trên Validation, tính riêng cho từng mốc và chất. Dùng hạng `ceil((n+1) × 0,8)`; cận dưới được chặn tại 0 µg/m³. Đây là khoảng sai số thực nghiệm, độ phủ trên Test có thể khác 80% vì dữ liệu thay đổi theo thời gian và Validation cũng được dùng để chọn cấu hình.
-- `models/` chứa 15 file Joblib và `tree_manifest.json` (tham số, phiên bản scikit-learn, số mẫu, thứ tự cột). Thư mục này bị Git bỏ qua và cần tạo lại ở máy chạy app. `data/processed/tree_predictions.parquet` chứa dự báo Validation và Test của cả ba loại cây và hai baseline trên đúng tập mẫu chung; file cũng không đưa lên Git.
+- Cây thử 8 cấu hình `max_depth` và `min_samples_leaf`. RF thử 8 cấu hình độ sâu, số mẫu tối thiểu ở lá và tỷ lệ đặc trưng với 96 cây; hai cấu hình có MAE chuẩn hóa thấp nhất được huấn luyện lại với 320 cây. Cấu hình cuối chọn bằng MAE trên **2.015 mẫu đầu Validation**, lấy trung bình ba chất ở model đa nhiệm. `random_state=42`; không dùng Test để chọn tham số.
+- Tháng 5 được tách theo thời gian: 2.015 mẫu có cả nhãn 24 giờ trước 16/05 để chọn model/trọng số; 141 mẫu sát biên bị bỏ khỏi hai bước đó; 1.384 mẫu từ 16/05 để hiệu chỉnh khoảng. Nửa độ rộng khoảng 80% là phân vị sai số tuyệt đối trên phần hiệu chỉnh, tính riêng cho từng mốc và chất theo hạng `ceil((n+1) × 0,8)`; cận dưới được chặn tại 0 µg/m³. Đây là khoảng sai số thực nghiệm; dữ liệu biến đổi theo thời gian nên không bảo đảm đúng 80% trên Test.
+- Phương án `rf_blend` là dự báo **kết hợp**, không phải RF đa nhiệm thuần: với mỗi mốc và chất, thử RF chung hoặc riêng ghép với Persistence hoặc Same-hour theo 11 trọng số từ 0 đến 1. Chọn MAE thấp nhất trên 2.015 mẫu đầu Validation; kiểm tra sai số trên 1.384 mẫu cuối và Test. Toàn bộ lựa chọn, trọng số và sai số kiểm tra ghi ở [tree_blend_choices.csv](../reports/tree_blend_choices.csv). Mô hình RF gốc và hai baseline vẫn xuất riêng để so sánh công bằng.
+- [tree_blend_uncertainty.csv](../reports/tree_blend_uncertainty.csv) ghi mức giảm MAE so với Persistence trên Test và khoảng 95% thực nghiệm bằng 2.000 lần lấy mẫu lại theo **ngày** (43 ngày có mẫu, seed 42). Ghép cặp dự báo theo trạm–giờ trước khi lấy mẫu lại. Đây là phép kiểm tra độ nhạy mô tả, không thay thế một tập Test tương lai độc lập.
+- `models/` chứa 15 file Joblib và `tree_manifest.json` (tham số, trọng số kết hợp, phiên bản scikit-learn, số mẫu, thứ tự cột). Thư mục này bị Git bỏ qua và cần tạo lại ở máy chạy app. `data/processed/tree_predictions.parquet` chứa dự báo Validation và Test của ba loại cây, phương án kết hợp và hai baseline trên đúng tập mẫu chung; file cũng không đưa lên Git.
 - [Lượt thử tham số](../reports/tree_tuning.csv), [mức quan trọng của đặc trưng](../reports/tree_feature_importance.csv), [độ rộng khoảng](../reports/tree_intervals.csv) và [chỉ số theo tập/trạm](../reports/tree_metrics.csv) là đầu ra có thể kiểm tra. Feature importance là mức giảm độ hỗn tạp khi chia cây; các đặc trưng trễ và trung bình có tương quan nên không được diễn giải như tác động nhân quả.
-- Hàm `what_if_at` trong `trees.py` nạp model RF đa nhiệm tại mốc đã chọn và trả đúng các cột `pollutant, base, value` cho `app/utils/data.py`. Khi đổi giá trị hiện tại một lượng Δ, ba trung bình 3/6/24 giờ của biến đó đổi Δ/3, Δ/6, Δ/24; các giá trị trễ giữ nguyên. Trang app vẫn cần thành viên 3 kết nối hàm này vào nguồn dữ liệu thật.
+- Hàm `what_if_at` cho RF đa nhiệm và `what_if_blend_at` cho phương án kết hợp trả đúng các cột `pollutant, base, value` cho `app/utils/data.py`. Khi đổi giá trị hiện tại một lượng Δ, ba trung bình 3/6/24 giờ của biến đó đổi Δ/3, Δ/6, Δ/24; các giá trị trễ giữ nguyên. Với `rf_blend`, nhánh Persistence của PM2.5 cũng đổi theo số hiện tại. Trang app vẫn cần thành viên 3 kết nối hàm tương ứng với nguồn dự báo thật.
 
-**Kết quả Test của mô hình cây:** [bảng chi tiết](../reports/tree_metrics.csv) dùng cùng 3.609 mẫu Test cho mọi model. RF đa nhiệm giảm MAE so với Persistence ở cả ba chất tại mốc 6 giờ và NO₂ tại 24 giờ. Ở mốc 1 giờ và PM2.5, O₃ tại 24 giờ, nó không đạt yêu cầu thắng Persistence; cần trình bày rõ giới hạn này thay vì chỉ chọn mốc thuận lợi. RF đa nhiệm chỉ vượt RF đơn nhiệm ở O₃ tại 24 giờ trên Test. Mốc Train ngắn và số mẫu Test theo trạm chênh lệch lớn là các giới hạn cần xem khi diễn giải.
+**Kết quả Test của mô hình cây:** [bảng chi tiết](../reports/tree_metrics.csv) dùng cùng 3.609 mẫu Test cho mọi model. RF đa nhiệm thuần giảm MAE so với Persistence ở 4/9 cặp mốc–chất; RF kết hợp giảm MAE ở 9/9 cặp khi gộp trạm, nhưng chỉ 49/54 cặp nếu xét riêng từng trạm (trạm 1: 7/9 với 93 mẫu). RF đa nhiệm thuần không thắng RF đơn nhiệm ở phần lớn cặp, vì vậy không được dùng chỉ số của `rf_blend` để tuyên bố lợi thế học đa nhiệm. Mốc Train ngắn và số mẫu Test theo trạm chênh lệch lớn là các giới hạn cần xem khi diễn giải. Test đã được xem trong quá trình phát triển nên các cải tiến sau đó chỉ là kết quả thực nghiệm, chưa phải phép đánh giá mù độc lập; muốn kết luận tổng quát hóa mạnh hơn cần thêm dữ liệu tương lai chưa dùng để thiết kế.
 
-| Mốc | Chất | Giữ số hiện tại · MAE | RF chung · MAE | RF riêng · MAE |
-| ---: | --- | ---: | ---: | ---: |
-| 1 giờ | PM2.5 | 3,08 | 3,75 | 3,07 |
-| 1 giờ | NO₂ | 9,94 | 10,62 | 9,36 |
-| 1 giờ | O₃ | 11,45 | 11,47 | 10,55 |
-| 6 giờ | PM2.5 | 6,88 | 6,68 | 5,98 |
-| 6 giờ | NO₂ | 32,05 | 16,87 | 15,18 |
-| 6 giờ | O₃ | 28,89 | 20,37 | 18,83 |
-| 24 giờ | PM2.5 | 6,21 | 7,82 | 7,44 |
-| 24 giờ | NO₂ | 14,56 | 14,24 | 13,66 |
-| 24 giờ | O₃ | 17,72 | 18,98 | 19,83 |
+| Mốc | Chất | Giữ số hiện tại · MAE | RF chung · MAE | RF riêng · MAE | RF kết hợp · MAE |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 giờ | PM2.5 | 3,08 | 3,74 | 3,07 | 3,04 |
+| 1 giờ | NO₂ | 9,94 | 10,61 | 9,41 | 9,27 |
+| 1 giờ | O₃ | 11,45 | 11,48 | 10,55 | 10,31 |
+| 6 giờ | PM2.5 | 6,88 | 6,66 | 5,98 | 6,02 |
+| 6 giờ | NO₂ | 32,05 | 16,81 | 15,18 | 13,38 |
+| 6 giờ | O₃ | 28,89 | 20,28 | 19,16 | 16,50 |
+| 24 giờ | PM2.5 | 6,21 | 7,82 | 7,44 | 6,01 |
+| 24 giờ | NO₂ | 14,56 | 14,24 | 14,64 | 13,86 |
+| 24 giờ | O₃ | 17,72 | 18,98 | 19,83 | 16,70 |
 
-Đơn vị MAE là µg/m³; số trong bảng làm tròn hai chữ số, chạy với scikit-learn 1.10.0 (phiên bản lưu trong manifest). Baseline số cùng giờ ngày gần nhất còn thấp hơn RF chung ở cả ba chất tại mốc 6 giờ; xem file chỉ số để đối chiếu. Độ phủ khoảng 80% của RF chung trên Test dao động 76,3–87,7% tùy mốc và chất. Tại 1 giờ, phép giữ số hiện tại rất mạnh do chuỗi thay đổi chậm; RF có xu hướng làm phẳng dao động. Tại 24 giờ, thời gian Train ngắn và phân bố các tập khác nhau có thể làm mô hình suy giảm; đây là giả thuyết cần phân tích thêm theo trạm, không phải kết luận đã kiểm chứng.
+Đơn vị MAE là µg/m³; số trong bảng làm tròn hai chữ số, chạy với scikit-learn 1.10.0 (phiên bản lưu trong manifest). Baseline số cùng giờ ngày gần nhất còn thấp hơn RF chung ở cả ba chất tại mốc 6 giờ; xem file chỉ số để đối chiếu. Khoảng lấy mẫu lại cho mức cải thiện của `rf_blend` ở NO₂ và PM2.5 sau 24 giờ **đi qua 0**; không nên khẳng định lợi ích ở hai cặp này đã chắc chắn. Độ phủ Test của khoảng 80% là 82,1–92,3% với `rf_blend` và 76,3–89,5% với RF chung; mức phủ cao hơn 80% có thể đồng nghĩa khoảng quá rộng. Tại 1 giờ, phép giữ số hiện tại rất mạnh do chuỗi thay đổi chậm; RF có xu hướng làm phẳng dao động. Tại 24 giờ, thời gian Train ngắn và phân bố các tập khác nhau có thể làm mô hình suy giảm; đây là giả thuyết cần phân tích thêm theo trạm, không phải kết luận đã kiểm chứng.
 
 **Cần bổ sung cho Linear Regression, Ridge, Lasso và SVR:** tham số đã thử và chọn, thời gian huấn luyện và kết quả đánh giá.
 

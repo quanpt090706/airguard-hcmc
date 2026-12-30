@@ -16,6 +16,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
 from airguard.config import ALL_STATIONS, HORIZONS, INTERVAL_LEVEL, POLLUTANTS
+from airguard.data.load import TIMEZONE
 from airguard.features.build import FEATURE_COLUMNS, target_columns
 from airguard.features.split import load_dataset, truth_table
 from airguard.models.baselines import FORECAST_KEYS
@@ -32,6 +33,11 @@ from airguard.models.trees import (
 # Mọi điểm chọn cấu hình đều lấy trên Validation; Test chỉ được đọc ở bước xuất kết quả.
 RF_SCREEN_TREES = 96
 RF_FINAL_TREES = 320
+BLEND_NAME = "rf_blend"
+# Chọn mô hình/trọng số trên nửa đầu tháng 5; nửa sau chỉ hiệu chỉnh khoảng.
+# Bỏ các giờ phát có nhãn 24 giờ chạm hoặc vượt mốc này.
+BLEND_SELECTION_END = pd.Timestamp("2021-05-16", tz=TIMEZONE)
+BLEND_WEIGHTS = tuple(round(step / 10, 1) for step in range(11))
 RF_CANDIDATES = (
     {"max_depth": 8, "min_samples_leaf": 2, "max_features": 0.7},
     {"max_depth": 12, "min_samples_leaf": 2, "max_features": 0.7},
@@ -199,7 +205,7 @@ def _scores(rows: pd.DataFrame) -> pd.DataFrame:
         truth, predicted = part.y_true.to_numpy(), part.y_pred.to_numpy()
         coverage = (
             float(((part.low <= part.y_true) & (part.y_true <= part.high)).mean())
-            if part.model.iloc[0] == "rf_multi"
+            if part.model.iloc[0] in {"rf_multi", BLEND_NAME}
             else np.nan
         )
         result.append(
@@ -210,6 +216,142 @@ def _scores(rows: pd.DataFrame) -> pd.DataFrame:
                 "r2": r2_score(truth, predicted) if len(part) > 1 else np.nan,
                 "coverage": coverage,
                 "n": len(part),
+            }
+        )
+    return pd.DataFrame(result)
+
+
+def _blend_panel(
+    frame: pd.DataFrame, split: str, horizon: int, pollutant: str
+) -> tuple[pd.DataFrame, pd.Series]:
+    """Ghép các dự báo cùng khóa, lấy nhãn đúng thứ tự panel."""
+    part = frame.loc[
+        frame.split.eq(split)
+        & frame.horizon.eq(horizon)
+        & frame.pollutant.eq(pollutant)
+    ]
+    keys = ["station", "issued_at"]
+    if part.duplicated([*keys, "model"]).any():
+        raise ValueError("Trùng khóa khi chọn dự báo kết hợp")
+    panel = part.pivot(index=keys, columns="model", values="y_pred").sort_index()
+    needed = ("rf_multi", "rf_single", "persistence", "same_hour")
+    if (
+        not set(needed).issubset(panel.columns)
+        or panel[list(needed)].isna().any().any()
+    ):
+        raise ValueError("Thiếu dự báo đầu vào cho phương án kết hợp")
+    truth = (
+        part.loc[part.model.eq("rf_multi")]
+        .set_index(keys)["y_true"]
+        .reindex(panel.index)
+    )
+    if truth.isna().any():
+        raise ValueError("Thiếu nhãn cho phương án kết hợp")
+    return panel, truth
+
+
+def select_blends(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Chọn cách ghép RF với baseline bằng MAE nửa đầu Validation.
+
+    Mỗi cặp mốc/chất có một trọng số toàn cục. Test không tham gia chọn.
+    """
+    predictions, choices = [], []
+    for horizon in HORIZONS:
+        for pollutant in POLLUTANTS:
+            validation, truth = _blend_panel(frame, "validation", horizon, pollutant)
+            issued = validation.index.get_level_values("issued_at")
+            early = issued + pd.Timedelta(hours=max(HORIZONS)) < BLEND_SELECTION_END
+            late = issued >= BLEND_SELECTION_END
+            if not early.any() or not late.any():
+                raise ValueError("Validation cần có mẫu ở hai phía mốc chọn blend")
+            candidates = []
+            for forest in ("rf_multi", "rf_single"):
+                for baseline in ("persistence", "same_hour"):
+                    for weight in BLEND_WEIGHTS:
+                        estimate = (
+                            weight * validation.loc[early, forest]
+                            + (1 - weight) * validation.loc[early, baseline]
+                        )
+                        mae = float(np.abs(estimate - truth.loc[early]).mean())
+                        candidates.append((mae, forest, baseline, weight))
+            selected_mae, forest, baseline, weight = min(candidates)
+            late_pred = (
+                weight * validation.loc[late, forest]
+                + (1 - weight) * validation.loc[late, baseline]
+            )
+            choices.append(
+                {
+                    "horizon": horizon,
+                    "pollutant": pollutant,
+                    "forest": forest,
+                    "baseline": baseline,
+                    "forest_weight": weight,
+                    "selection_end_exclusive": BLEND_SELECTION_END.isoformat(),
+                    "n_selection": int(early.sum()),
+                    "n_late_validation": int(late.sum()),
+                    "n_purged": int((~early & ~late).sum()),
+                    "selection_mae": selected_mae,
+                    "late_validation_mae": float(
+                        np.abs(late_pred - truth.loc[late]).mean()
+                    ),
+                    "late_persistence_mae": float(
+                        np.abs(
+                            validation.loc[late, "persistence"] - truth.loc[late]
+                        ).mean()
+                    ),
+                }
+            )
+            for split in ("validation", "test"):
+                panel, target = (
+                    (validation, truth)
+                    if split == "validation"
+                    else _blend_panel(frame, split, horizon, pollutant)
+                )
+                estimate = weight * panel[forest] + (1 - weight) * panel[baseline]
+                rows = panel.index.to_frame(index=False)
+                rows["horizon"] = horizon
+                rows["pollutant"] = pollutant
+                rows["model"] = BLEND_NAME
+                rows["split"] = split
+                rows["y_true"] = target.to_numpy()
+                rows["y_pred"] = estimate.to_numpy()
+                predictions.append(rows)
+    return pd.concat(predictions, ignore_index=True), pd.DataFrame(choices)
+
+
+def daily_bootstrap_gain(frame: pd.DataFrame, draws: int = 2000) -> pd.DataFrame:
+    """Khoảng thực nghiệm cho mức giảm MAE, lấy lại mẫu theo ngày thay vì từng giờ."""
+    test = frame.loc[frame.split.eq("test")]
+    keys = ["station", "issued_at", "horizon", "pollutant"]
+    blend = test.loc[test.model.eq(BLEND_NAME), [*keys, "y_true", "y_pred"]]
+    baseline = test.loc[test.model.eq("persistence"), [*keys, "y_pred"]]
+    paired = blend.merge(
+        baseline, on=keys, validate="one_to_one", suffixes=("", "_baseline")
+    )
+    if len(paired) != len(blend) or len(paired) != len(baseline):
+        raise ValueError("Không ghép được mọi dự báo để ước lượng sai số")
+    paired["gain"] = (paired.y_true - paired.y_pred_baseline).abs() - (
+        paired.y_true - paired.y_pred
+    ).abs()
+    paired["day"] = paired.issued_at.dt.floor("D")
+    random = np.random.default_rng(RANDOM_STATE)
+    result = []
+    for (horizon, pollutant), part in paired.groupby(["horizon", "pollutant"]):
+        daily = part.groupby("day").gain.agg(["sum", "size"])
+        indices = random.integers(0, len(daily), size=(draws, len(daily)))
+        sums, sizes = daily["sum"].to_numpy(), daily["size"].to_numpy()
+        gains = sums[indices].sum(axis=1) / sizes[indices].sum(axis=1)
+        low, high = np.quantile(gains, [0.025, 0.975])
+        result.append(
+            {
+                "horizon": horizon,
+                "pollutant": pollutant,
+                "mae_gain": float(part.gain.mean()),
+                "ci_low": float(low),
+                "ci_high": float(high),
+                "n_days": len(daily),
+                "n_samples": len(part),
+                "draws": draws,
             }
         )
     return pd.DataFrame(result)
@@ -234,6 +376,7 @@ def validate_predictions(
             "rf_single",
             "persistence",
             "same_hour",
+            BLEND_NAME,
         ):
             for horizon in HORIZONS:
                 for pollutant in POLLUTANTS:
@@ -251,7 +394,7 @@ def validate_predictions(
                         expected_keys.difference(actual_keys)
                     ):
                         raise ValueError(f"Khóa dự báo khác tập chung: {key}")
-    rf = frame.loc[frame.model.eq("rf_multi")]
+    rf = frame.loc[frame.model.isin(("rf_multi", BLEND_NAME))]
     if not (
         np.isfinite(rf[["low", "high"]].to_numpy()).all()
         and rf.low.le(rf.y_pred).all()
@@ -271,6 +414,12 @@ def run(root: Path) -> None:
     train, validation = partitions["train"], partitions["validation"]
     if any(part.empty for part in partitions.values()):
         raise ValueError("Thiếu một tập dữ liệu")
+    selection = validation.loc[
+        validation.issued_at + pd.Timedelta(hours=max(HORIZONS)) < BLEND_SELECTION_END
+    ]
+    calibration = validation.loc[validation.issued_at.ge(BLEND_SELECTION_END)]
+    if selection.empty or calibration.empty:
+        raise ValueError("Validation cần hai khoảng thời gian để chọn và hiệu chỉnh")
 
     models: dict[tuple[str, int, str | None], TreeModel] = {}
     choices, trials, importances = [], [], []
@@ -278,7 +427,7 @@ def run(root: Path) -> None:
         columns = target_columns((horizon,))
         scaler = scalers_y[horizon]
         Y_train = scaler.transform(train[columns])
-        Y_val = scaler.transform(validation[columns])
+        Y_val = scaler.transform(selection[columns])
         for kind, pollutant in [
             ("tree_multi", None),
             ("rf_multi", None),
@@ -295,7 +444,7 @@ def run(root: Path) -> None:
                 pollutant,
                 train[FEATURE_COLUMNS],
                 y_train,
-                validation[FEATURE_COLUMNS],
+                selection[FEATURE_COLUMNS],
                 y_val,
             )
             models[kind, horizon, pollutant] = fitted
@@ -359,30 +508,37 @@ def run(root: Path) -> None:
         raise ValueError("Baseline thiếu dự báo hoặc nhãn trên mẫu chung")
     predictions.append(baseline[[*FORECAST_KEYS, "model", "split", "y_true", "y_pred"]])
     frame = pd.concat(predictions, ignore_index=True)
+    blended, blend_choices = select_blends(frame)
+    frame = pd.concat([frame, blended], ignore_index=True)
     frame["low"], frame["high"] = np.nan, np.nan
     intervals = []
-    for horizon in HORIZONS:
-        for pollutant in POLLUTANTS:
-            rf = (
-                frame.model.eq("rf_multi")
-                & frame.horizon.eq(horizon)
-                & frame.pollutant.eq(pollutant)
-            )
-            val = rf & frame.split.eq("validation")
-            width = rf_interval_width(
-                frame.loc[val, "y_true"] - frame.loc[val, "y_pred"]
-            )
-            frame.loc[rf, "low"] = np.maximum(0, frame.loc[rf, "y_pred"] - width)
-            frame.loc[rf, "high"] = frame.loc[rf, "y_pred"] + width
-            intervals.append(
-                {
-                    "horizon": horizon,
-                    "pollutant": pollutant,
-                    "level": INTERVAL_LEVEL,
-                    "width": width,
-                    "n_calibration": int(val.sum()),
-                }
-            )
+    for model_name in ("rf_multi", BLEND_NAME):
+        for horizon in HORIZONS:
+            for pollutant in POLLUTANTS:
+                selected = (
+                    frame.model.eq(model_name)
+                    & frame.horizon.eq(horizon)
+                    & frame.pollutant.eq(pollutant)
+                )
+                val = selected & frame.split.eq("validation")
+                val &= frame.issued_at.ge(BLEND_SELECTION_END)
+                width = rf_interval_width(
+                    frame.loc[val, "y_true"] - frame.loc[val, "y_pred"]
+                )
+                frame.loc[selected, "low"] = np.maximum(
+                    0, frame.loc[selected, "y_pred"] - width
+                )
+                frame.loc[selected, "high"] = frame.loc[selected, "y_pred"] + width
+                intervals.append(
+                    {
+                        "model": model_name,
+                        "horizon": horizon,
+                        "pollutant": pollutant,
+                        "level": INTERVAL_LEVEL,
+                        "width": width,
+                        "n_calibration": int(val.sum()),
+                    }
+                )
     validate_predictions(frame, partitions)
 
     root.joinpath("models").mkdir(exist_ok=True)
@@ -394,6 +550,8 @@ def run(root: Path) -> None:
         "scikit_learn": sklearn.__version__,
         "train_rows": len(train),
         "validation_rows": len(validation),
+        "selection_rows": len(selection),
+        "calibration_rows": len(calibration),
         "test_rows": len(partitions["test"]),
         "features": FEATURE_COLUMNS,
         "selection_metric": "mean absolute error on Train-scaled Validation targets",
@@ -404,6 +562,7 @@ def run(root: Path) -> None:
             "tree_candidates": TREE_CANDIDATES,
         },
         "selected": choices,
+        "blend_selection": blend_choices.to_dict(orient="records"),
     }
     (root / "models" / "tree_manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
@@ -414,8 +573,12 @@ def run(root: Path) -> None:
         reports / "tree_feature_importance.csv", index=False
     )
     pd.DataFrame(intervals).to_csv(reports / "tree_intervals.csv", index=False)
+    blend_choices.to_csv(reports / "tree_blend_choices.csv", index=False)
     scores = _scores(frame)
     scores.to_csv(reports / "tree_metrics.csv", index=False)
+    daily_bootstrap_gain(frame).to_csv(
+        reports / "tree_blend_uncertainty.csv", index=False
+    )
     print(
         scores.loc[
             (scores.split.eq("test")) & (scores.station.eq(ALL_STATIONS)),

@@ -7,7 +7,12 @@ from sklearn.preprocessing import StandardScaler
 
 from airguard.config import HORIZONS, POLLUTANTS
 from airguard.features.build import FEATURE_COLUMNS, target_columns
-from airguard.models.train_trees import validate_predictions
+from airguard.models.train_trees import (
+    BLEND_NAME,
+    daily_bootstrap_gain,
+    select_blends,
+    validate_predictions,
+)
 from airguard.models.trees import (
     fit_rf_multi,
     fit_rf_single,
@@ -70,7 +75,14 @@ def test_what_if_updates_only_current_and_its_three_means():
 
 
 def test_prediction_handoff_requires_every_model_on_same_keys():
-    models = ("tree_multi", "rf_multi", "rf_single", "persistence", "same_hour")
+    models = (
+        "tree_multi",
+        "rf_multi",
+        "rf_single",
+        "persistence",
+        "same_hour",
+        BLEND_NAME,
+    )
     partitions = {
         "validation": pd.DataFrame(
             {"station": [1], "issued_at": [pd.Timestamp("2021-05-01")]}
@@ -96,8 +108,10 @@ def test_prediction_handoff_requires_every_model_on_same_keys():
                             "split": split,
                             "y_true": 1.0,
                             "y_pred": 1.0,
-                            "low": 0.0 if model == "rf_multi" else np.nan,
-                            "high": 2.0 if model == "rf_multi" else np.nan,
+                            "low": 0.0 if model in {"rf_multi", BLEND_NAME} else np.nan,
+                            "high": 2.0
+                            if model in {"rf_multi", BLEND_NAME}
+                            else np.nan,
                         }
                     )
     frame = pd.DataFrame(rows)
@@ -108,3 +122,60 @@ def test_prediction_handoff_requires_every_model_on_same_keys():
     wrong_key.loc[0, "station"] = 2
     with pytest.raises(ValueError, match="Khóa dự báo"):
         validate_predictions(wrong_key, partitions)
+
+
+def test_blend_selection_uses_only_early_validation():
+    """Nhãn Test và nửa sau Validation không được ảnh hưởng trọng số."""
+    rows = []
+    for horizon in HORIZONS:
+        for pollutant in POLLUTANTS:
+            for split, time, truth in (
+                ("validation", "2021-05-05", 10.0),
+                ("validation", "2021-05-25", 100.0),
+                ("test", "2021-06-05", 1000.0),
+            ):
+                for model, prediction in (
+                    ("rf_multi", 10.0),
+                    ("rf_single", 20.0),
+                    ("persistence", 30.0),
+                    ("same_hour", 40.0),
+                ):
+                    rows.append(
+                        {
+                            "station": 1,
+                            "issued_at": pd.Timestamp(time, tz="Asia/Ho_Chi_Minh"),
+                            "horizon": horizon,
+                            "pollutant": pollutant,
+                            "model": model,
+                            "split": split,
+                            "y_true": truth,
+                            "y_pred": prediction,
+                        }
+                    )
+    predictions, choices = select_blends(pd.DataFrame(rows))
+    assert len(predictions) == len(HORIZONS) * len(POLLUTANTS) * 3
+    assert choices.forest.eq("rf_multi").all()
+    assert choices.forest_weight.eq(1.0).all()
+    assert predictions.y_pred.eq(10.0).all()
+
+
+def test_daily_bootstrap_gain_keeps_paired_days():
+    rows = []
+    for day in ("2021-06-01", "2021-06-02"):
+        for model, prediction in ((BLEND_NAME, 9.0), ("persistence", 8.0)):
+            rows.append(
+                {
+                    "split": "test",
+                    "station": 1,
+                    "issued_at": pd.Timestamp(day, tz="Asia/Ho_Chi_Minh"),
+                    "horizon": 1,
+                    "pollutant": "pm25",
+                    "model": model,
+                    "y_true": 10.0,
+                    "y_pred": prediction,
+                }
+            )
+    result = daily_bootstrap_gain(pd.DataFrame(rows), draws=100)
+    assert result.iloc[0].mae_gain == 1.0
+    assert result.iloc[0].ci_low == result.iloc[0].ci_high == 1.0
+    assert result.iloc[0].n_days == 2

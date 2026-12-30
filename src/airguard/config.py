@@ -47,6 +47,7 @@ PERSISTENCE = "persistence"
 MODELS = {
     MULTI_TASK: "Random Forest chung",
     SINGLE_TASK: "Random Forest riêng",
+    "rf_blend": "RF kết hợp baseline",
     "tree_multi": "Cây quyết định",
     "svr": "SVR",
     "ridge": "Ridge",
