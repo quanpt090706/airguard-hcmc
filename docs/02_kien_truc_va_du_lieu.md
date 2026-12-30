@@ -96,7 +96,7 @@ Sau khi có cả `features.parquet` và `baselines.parquet`, chạy `python -m a
 
 ## 2.3 Model
 
-_Cần cập nhật · Thành viên 1, 2, 3 theo bảng ở mục 2.7_
+Phần cây và Random Forest đã có thí nghiệm tái tạo được. Linear Regression, Ridge, Lasso và SVR còn chờ các thành viên phụ trách hoàn thiện.
 
 **Đã chốt:**
 - Model chính là **Random Forest đa nhiệm**: mỗi mốc 1, 6, 24 giờ có một model dự báo cùng lúc ba chất.
@@ -115,7 +115,34 @@ Bảng trung gian `data/processed/baselines.parquet` có một dòng cho mỗi `
 
 [Bảng kiểm kê baseline](../reports/baseline_coverage.csv) đếm số giờ phát theo trạm. Cột `both_complete` yêu cầu mỗi baseline có đủ 9 dự báo. Cột `uses_older_day` đếm giờ có ít nhất một dự báo Same-hour phải lùi thêm ngày. Khi đánh giá, chỉ lấy các khóa chung của tập đã chia. Trên dashboard, cột `baseline` lấy từ `persistence`.
 
-**Cần bổ sung cho các mô hình học máy** — Tham số đã thử và đã chọn, thời gian huấn luyện và mức quan trọng của đặc trưng nếu có.
+### Cây quyết định và Random Forest · Thành viên 2
+
+Sau khi tạo `samples.parquet` và `metadata.json` theo [quy ước chia tập](03_quy_uoc_chia_tap.md), chạy `python -m airguard.models.train_trees` tại thư mục gốc. Mã huấn luyện ở `src/airguard/models/trees.py` và `train_trees.py`. Lệnh tạo 3 cây đa nhiệm, 3 RF đa nhiệm và 9 RF đơn nhiệm; mỗi mốc 1, 6, 24 giờ dùng một model chung cho ba chất và một model riêng cho từng chất.
+
+- Tất cả model học trên đúng 3.653 dòng Train, cùng 63 cột `FEATURE_COLUMNS`. Nhãn được chuẩn hóa bằng bộ `Y_h` học trên Train để ba chất có trọng số tương đương khi xây cây; dự báo được đổi về µg/m³ trước khi tính sai số. RF riêng dùng cùng các dòng và thứ tự X, chỉ lấy một cột nhãn.
+- Cây thử 8 cấu hình `max_depth` và `min_samples_leaf`. RF thử 8 cấu hình độ sâu, số mẫu tối thiểu ở lá và tỷ lệ đặc trưng với 96 cây; hai cấu hình có MAE chuẩn hóa thấp nhất được huấn luyện lại với 320 cây. Cấu hình cuối chọn bằng MAE trên Validation, lấy trung bình ba chất ở model đa nhiệm. `random_state=42`; không dùng Test để chọn tham số.
+- Nửa độ rộng khoảng 80% cho RF đa nhiệm là phân vị sai số tuyệt đối trên Validation, tính riêng cho từng mốc và chất. Dùng hạng `ceil((n+1) × 0,8)`; cận dưới được chặn tại 0 µg/m³. Đây là khoảng sai số thực nghiệm, độ phủ trên Test có thể khác 80% vì dữ liệu thay đổi theo thời gian và Validation cũng được dùng để chọn cấu hình.
+- `models/` chứa 15 file Joblib và `tree_manifest.json` (tham số, phiên bản scikit-learn, số mẫu, thứ tự cột). Thư mục này bị Git bỏ qua và cần tạo lại ở máy chạy app. `data/processed/tree_predictions.parquet` chứa dự báo Validation và Test của cả ba loại cây và hai baseline trên đúng tập mẫu chung; file cũng không đưa lên Git.
+- [Lượt thử tham số](../reports/tree_tuning.csv), [mức quan trọng của đặc trưng](../reports/tree_feature_importance.csv), [độ rộng khoảng](../reports/tree_intervals.csv) và [chỉ số theo tập/trạm](../reports/tree_metrics.csv) là đầu ra có thể kiểm tra. Feature importance là mức giảm độ hỗn tạp khi chia cây; các đặc trưng trễ và trung bình có tương quan nên không được diễn giải như tác động nhân quả.
+- Hàm `what_if_at` trong `trees.py` nạp model RF đa nhiệm tại mốc đã chọn và trả đúng các cột `pollutant, base, value` cho `app/utils/data.py`. Khi đổi giá trị hiện tại một lượng Δ, ba trung bình 3/6/24 giờ của biến đó đổi Δ/3, Δ/6, Δ/24; các giá trị trễ giữ nguyên. Trang app vẫn cần thành viên 3 kết nối hàm này vào nguồn dữ liệu thật.
+
+**Kết quả Test của mô hình cây:** [bảng chi tiết](../reports/tree_metrics.csv) dùng cùng 3.609 mẫu Test cho mọi model. RF đa nhiệm giảm MAE so với Persistence ở cả ba chất tại mốc 6 giờ và NO₂ tại 24 giờ. Ở mốc 1 giờ và PM2.5, O₃ tại 24 giờ, nó không đạt yêu cầu thắng Persistence; cần trình bày rõ giới hạn này thay vì chỉ chọn mốc thuận lợi. RF đa nhiệm chỉ vượt RF đơn nhiệm ở O₃ tại 24 giờ trên Test. Mốc Train ngắn và số mẫu Test theo trạm chênh lệch lớn là các giới hạn cần xem khi diễn giải.
+
+| Mốc | Chất | Giữ số hiện tại · MAE | RF chung · MAE | RF riêng · MAE |
+| ---: | --- | ---: | ---: | ---: |
+| 1 giờ | PM2.5 | 3,08 | 3,75 | 3,07 |
+| 1 giờ | NO₂ | 9,94 | 10,62 | 9,36 |
+| 1 giờ | O₃ | 11,45 | 11,47 | 10,55 |
+| 6 giờ | PM2.5 | 6,88 | 6,68 | 5,98 |
+| 6 giờ | NO₂ | 32,05 | 16,87 | 15,18 |
+| 6 giờ | O₃ | 28,89 | 20,37 | 18,83 |
+| 24 giờ | PM2.5 | 6,21 | 7,82 | 7,44 |
+| 24 giờ | NO₂ | 14,56 | 14,24 | 13,66 |
+| 24 giờ | O₃ | 17,72 | 18,98 | 19,83 |
+
+Đơn vị MAE là µg/m³; số trong bảng làm tròn hai chữ số, chạy với scikit-learn 1.10.0 (phiên bản lưu trong manifest). Baseline số cùng giờ ngày gần nhất còn thấp hơn RF chung ở cả ba chất tại mốc 6 giờ; xem file chỉ số để đối chiếu. Độ phủ khoảng 80% của RF chung trên Test dao động 76,3–87,7% tùy mốc và chất. Tại 1 giờ, phép giữ số hiện tại rất mạnh do chuỗi thay đổi chậm; RF có xu hướng làm phẳng dao động. Tại 24 giờ, thời gian Train ngắn và phân bố các tập khác nhau có thể làm mô hình suy giảm; đây là giả thuyết cần phân tích thêm theo trạm, không phải kết luận đã kiểm chứng.
+
+**Cần bổ sung cho Linear Regression, Ridge, Lasso và SVR:** tham số đã thử và chọn, thời gian huấn luyện và kết quả đánh giá.
 
 ## 2.4 Đánh giá
 
@@ -160,5 +187,5 @@ Các hàm lọc phía dưới (`issue_times`, `history`, `forecast_at`) không c
 | Thành viên | Thư mục và file | Cập nhật docs |
 | --- | --- | --- |
 | 1 · Dữ liệu và mô hình cơ sở | `src/airguard/data/`, `src/airguard/features/`, `src/airguard/models/baselines.py`, `data/processed/observations.parquet` | 2.2, phần mốc đối chiếu và Linear Regression ở 2.3 |
-| 2 · Mô hình cây và học đa nhiệm | `src/airguard/models/trees.py`, mô hình cây trong `models/` | Phần cây và Random Forest ở 2.3 |
+| 2 · Mô hình cây và học đa nhiệm | `src/airguard/models/trees.py`, `src/airguard/models/train_trees.py`, đầu ra `models/` và `reports/tree_*.csv` | Phần cây và Random Forest ở 2.3 |
 | 3 · Hồi quy, đánh giá và dashboard | `src/airguard/models/linear.py`, `src/airguard/evaluation/`, `reports/`, `app/` | Phần Ridge, Lasso, SVR ở 2.3, mục 2.4, ảnh ở docs/01 |

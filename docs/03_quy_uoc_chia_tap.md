@@ -28,6 +28,8 @@ Sau khi kiểm tra lịch sử 24 giờ, trạm 1 còn 93 mẫu Test. Khi báo c
 
 Git bỏ qua `data/processed/`. Từ thư mục gốc với môi trường Python 3.12 đã kích hoạt, chạy các lệnh dưới đây. Nếu đã có bộ dữ liệu Open-Meteo lưu cục bộ, bỏ `--download` để dùng lại.
 
+Trên PowerShell có bảng mã không hỗ trợ tiếng Việt, đặt `$env:PYTHONIOENCODING = "utf-8"` trước khi chạy để các lệnh in kết quả không lỗi mã hóa.
+
 ```bash
 uv pip install -e ".[app,dev,ml]"
 python -m airguard.data.prepare --download
@@ -41,6 +43,10 @@ python -m airguard.features.split
 
 - `samples.parquet` chứa khóa, cột `split`, X và Y ở đơn vị gốc. Mỗi dòng đủ đầu vào, 9 nhãn và 9 dự báo của từng baseline.
 - `metadata.json` chứa mốc chia, thứ tự cột, số mẫu, tham số chuẩn hóa X và ba bộ tham số chuẩn hóa Y theo từng mốc. Mọi tham số chỉ học từ Train.
+
+## Huấn luyện mô hình cây
+
+Sau khi đối chiếu số mẫu, chạy `python -m airguard.models.train_trees`. Lệnh chọn tham số trên Validation và xuất kết quả Test một lần sau khi đã khóa cấu hình. Các file model và dự báo chi tiết nằm trong thư mục Git bỏ qua; bảng tham số, feature importance và chỉ số theo trạm nằm ở `reports/tree_*.csv`. Xem [phương pháp và giới hạn của mô hình cây](02_kien_truc_va_du_lieu.md#cây-quyết-định-và-random-forest--thành-viên-2).
 
 ## Thứ tự đặc trưng dùng chung
 

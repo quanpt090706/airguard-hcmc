@@ -48,9 +48,9 @@ Mỗi lần dự báo cho một trạm gồm **9 giá trị**: 3 chất × 3 m�
 
 ## Trạng thái
 
-- **Dashboard** đã chạy được, nhưng mọi con số hiện là **số liệu minh họa** do `app/utils/mock.py` tạo ra, chưa phải kết quả của model.
-- **Backend** trong `src/airguard/` mới có khung hàm và mô tả đầu vào, đầu ra. Mỗi thành viên viết phần của mình rồi cập nhật [docs/02](docs/02_kien_truc_va_du_lieu.md).
-- Khi có kết quả thật, chỉ cần sửa `app/utils/data.py`, các trang giữ nguyên. Xem [cách gắn dữ liệu thật](docs/02_kien_truc_va_du_lieu.md#26-gắn-kết-quả-thật-vào-dashboard).
+- **Dữ liệu và baseline** đã có pipeline tái tạo mẫu chung, bộ chuẩn hóa Train và hai cách dự báo đối chiếu. File đã xử lý không lưu trong Git; chạy các lệnh ở [docs/03](docs/03_quy_uoc_chia_tap.md#tái-tạo-và-kiểm-tra-dữ-liệu).
+- **Mô hình cây** đã có lệnh huấn luyện, chọn cấu hình trên Validation và xuất kết quả để đánh giá. Kết quả và giới hạn hiện tại nằm ở [docs/02, mục 2.3](docs/02_kien_truc_va_du_lieu.md#23-model).
+- **Dashboard** vẫn dùng **số liệu minh họa** từ `app/utils/mock.py`. Phần đánh giá chung và kết nối kết quả thật qua `app/utils/data.py` chưa hoàn tất; xem [cách gắn dữ liệu thật](docs/02_kien_truc_va_du_lieu.md#26-gắn-kết-quả-thật-vào-dashboard).
 
 ## Bắt đầu nhanh
 
