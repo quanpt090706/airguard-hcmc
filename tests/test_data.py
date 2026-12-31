@@ -6,6 +6,7 @@ from io import BytesIO
 import pandas as pd
 import pytest
 
+from airguard.config import PERIODS
 from airguard.data import weather
 from airguard.data.clean import to_hourly_grid
 from airguard.data.load import load_healthyair
@@ -126,9 +127,10 @@ def test_quality_separates_absent_rows_missing_cells_and_zeros(tmp_path):
 def test_counts_exclude_cross_boundary_and_missing_targets():
     from airguard.data.prepare import sample_counts
 
-    hours = pd.date_range("2021-04-29 22:00", periods=27, freq="h", tz=TZ)
+    boundary = pd.Timestamp(PERIODS[1], tz=TZ)
+    hours = pd.date_range(boundary - pd.Timedelta(hours=26), periods=27, freq="h")
     grid = pd.DataFrame({"station": 1, "time": hours, "pm25": 0, "no2": 3.0, "o3": 5})
-    # 22h thiếu nhãn +6h, 23h đủ, 00h có nhãn +24h thuộc tháng 5.
+    # Giờ đầu thiếu nhãn +6h; giờ kế đủ; giờ sau có nhãn +24h vượt biên Train.
     grid.loc[6, "no2"] = float("nan")
     counts = sample_counts(grid)
     train = counts[(counts.scenario == "proposed") & (counts.split == "train")].iloc[0]

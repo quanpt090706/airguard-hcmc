@@ -8,7 +8,7 @@ UNIT = "µg/m³"
 HORIZONS = (1, 6, 24)  # Dự báo trước bao nhiêu giờ
 HISTORY_HOURS = 24  # Số giờ gần nhất dùng làm đầu vào
 # Đầu Train, Validation, Test và mốc kết thúc loại trừ, theo giờ TP.HCM.
-PERIODS = ("2021-02-23", "2021-05-01", "2021-06-01", "2021-07-28")
+PERIODS = ("2021-02-23", "2021-05-07", "2021-06-01", "2021-07-28")
 INTERVAL_LEVEL = 0.8  # Khoảng dao động chứa giá trị thật khoảng 80% số lần
 
 
@@ -47,6 +47,7 @@ PERSISTENCE = "persistence"
 MODELS = {
     MULTI_TASK: "Random Forest chung",
     SINGLE_TASK: "Random Forest riêng",
+    "rf_blend": "RF kết hợp baseline",
     "tree_multi": "Cây quyết định",
     "svr": "SVR",
     "ridge": "Ridge",

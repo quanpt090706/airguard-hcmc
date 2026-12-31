@@ -54,10 +54,13 @@ def _baseline_availability(predictions: pd.DataFrame) -> pd.DataFrame:
 
 
 def select_samples(
-    features: pd.DataFrame, predictions: pd.DataFrame
+    features: pd.DataFrame,
+    predictions: pd.DataFrame,
+    *,
+    periods: tuple[str, str, str, str] = PERIODS,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Giữ cùng tập khóa cho mọi mô hình. Mỗi giờ bị loại chỉ có một lý do."""
-    bounds = pd.DatetimeIndex(PERIODS, tz=TIMEZONE)
+    """Giữ cùng khóa; cho phép kiểm kê mốc khác mà không đổi mốc chính thức."""
+    bounds = pd.DatetimeIndex(periods, tz=TIMEZONE)
     period = features.loc[
         features.issued_at.between(bounds[0], bounds[-1], inclusive="left")
     ].reset_index(drop=True)
