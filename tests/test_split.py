@@ -74,6 +74,19 @@ def test_only_complete_keys_and_exclusive_loss_counts():
         select_samples(features, pd.concat([baselines, baselines.iloc[[0]]]))
 
 
+def test_split_audit_can_try_dates_without_changing_default():
+    from airguard.features.split import select_samples
+
+    features, baselines = fixtures()
+    alternate = (PERIODS[0], "2021-05-10", PERIODS[2], PERIODS[3])
+    selected, _ = select_samples(features, baselines, periods=alternate)
+    assert selected.split.value_counts().to_dict() == {"train": 12, "test": 6}
+    official, _ = select_samples(features, baselines)
+    assert official.split.value_counts().to_dict() == {
+        "train": 6, "validation": 6, "test": 6,
+    }
+
+
 def test_export_reuse_and_truth_join(tmp_path):
     from airguard.features.split import load_dataset, run, truth_table
 

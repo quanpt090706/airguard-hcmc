@@ -3,9 +3,12 @@
 import pandas as pd
 import pytest
 
-from airguard.config import POLLUTANTS
+from airguard.config import PERIODS, POLLUTANTS
 from airguard.data.anomalies import (
-    flag_sensor_faults, fit_thresholds, mask_faulty, observations_as_of,
+    fit_thresholds,
+    flag_sensor_faults,
+    mask_faulty,
+    observations_as_of,
 )
 from airguard.data.clean import fill_inputs, model_tables
 from airguard.data.load import TIMEZONE
@@ -46,7 +49,7 @@ def test_multiple_pollutants_mask_only_affected_cells():
     pd.testing.assert_frame_equal(flags[raw.columns], raw)
 
 
-@pytest.mark.parametrize("boundary", ["2021-05-01", "2021-06-01", "2021-07-28"])
+@pytest.mark.parametrize("boundary", PERIODS[1:])
 def test_next_split_cannot_confirm_fault(boundary):
     start = pd.Timestamp(boundary) - pd.Timedelta(hours=2)
     flags = flag_sensor_faults(series([10, 100, 11], start), LIMITS)
@@ -72,7 +75,8 @@ def test_no_cross_station_spike():
 
 
 def test_only_train_determines_thresholds():
-    raw = series([5, 8, 6, 7, 9, 13, 14, 500], "2021-04-30 18:00")
+    start = pd.Timestamp(PERIODS[1], tz=TIMEZONE) - pd.Timedelta(hours=6)
+    raw = series([5, 8, 6, 7, 9, 13, 14, 500], start)
     assert fit_thresholds(raw) == fit_thresholds(raw.iloc[:6])
 
 
@@ -101,8 +105,9 @@ def test_long_gap_blocks_history_and_labels_remain_missing():
 
 
 def test_export_and_time_specific_alerts(tmp_path):
-    from airguard.data.quality import run
     from utils.data import OBSERVATION_COLUMNS
+
+    from airguard.data.quality import run
 
     processed = tmp_path / "data" / "processed"
     processed.mkdir(parents=True)

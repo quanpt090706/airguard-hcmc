@@ -404,7 +404,7 @@ def validate_predictions(
 
 
 def run(root: Path) -> None:
-    """Huấn luyện trên Train, chọn trên Validation rồi đánh giá Test một lần."""
+    """Huấn luyện trên Train, chọn trên Validation rồi xuất đánh giá Test."""
     processed, reports = root / "data" / "processed", root / "reports"
     samples, _, scalers_y = load_dataset(processed)
     partitions = {
@@ -479,7 +479,8 @@ def run(root: Path) -> None:
                 flush=True,
             )
 
-    # Khóa toàn bộ cấu hình trước khi đọc Test. Baseline cũng chỉ dùng các khóa chung.
+    # Model cây đã chọn trên Validation; Test chỉ tham gia xuất dự báo và đánh giá.
+    # Trọng số blend và khoảng dự báo bên dưới chỉ học từ Validation.
     predictions = []
     for split in ("validation", "test"):
         part = partitions[split]

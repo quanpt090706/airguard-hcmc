@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from sklearn.preprocessing import StandardScaler
 
-from airguard.config import HORIZONS, POLLUTANTS
+from airguard.config import HORIZONS, PERIODS, POLLUTANTS
 from airguard.features.build import FEATURE_COLUMNS, target_columns
 from airguard.models.train_trees import (
     BLEND_NAME,
@@ -85,10 +85,10 @@ def test_prediction_handoff_requires_every_model_on_same_keys():
     )
     partitions = {
         "validation": pd.DataFrame(
-            {"station": [1], "issued_at": [pd.Timestamp("2021-05-01")]}
+            {"station": [1], "issued_at": [pd.Timestamp(PERIODS[1])]}
         ),
         "test": pd.DataFrame(
-            {"station": [1], "issued_at": [pd.Timestamp("2021-06-01")]}
+            {"station": [1], "issued_at": [pd.Timestamp(PERIODS[2])]}
         ),
     }
     rows = []
@@ -99,9 +99,9 @@ def test_prediction_handoff_requires_every_model_on_same_keys():
                     rows.append(
                         {
                             "station": 1,
-                            "issued_at": pd.Timestamp("2021-05-01")
+                            "issued_at": pd.Timestamp(PERIODS[1])
                             if split == "validation"
-                            else pd.Timestamp("2021-06-01"),
+                            else pd.Timestamp(PERIODS[2]),
                             "horizon": horizon,
                             "pollutant": pollutant,
                             "model": model,
@@ -130,7 +130,7 @@ def test_blend_selection_uses_only_early_validation():
     for horizon in HORIZONS:
         for pollutant in POLLUTANTS:
             for split, time, truth in (
-                ("validation", "2021-05-05", 10.0),
+                ("validation", "2021-05-08", 10.0),
                 ("validation", "2021-05-25", 100.0),
                 ("test", "2021-06-05", 1000.0),
             ):
@@ -152,11 +152,19 @@ def test_blend_selection_uses_only_early_validation():
                             "y_pred": prediction,
                         }
                     )
-    predictions, choices = select_blends(pd.DataFrame(rows))
+    frame = pd.DataFrame(rows)
+    predictions, choices = select_blends(frame)
     assert len(predictions) == len(HORIZONS) * len(POLLUTANTS) * 3
     assert choices.forest.eq("rf_multi").all()
     assert choices.forest_weight.eq(1.0).all()
     assert predictions.y_pred.eq(10.0).all()
+    altered = frame.copy()
+    altered.loc[
+        altered.split.eq("test") | altered.issued_at.dt.day.eq(25), "y_true"
+    ] = -1000.0
+    _, altered_choices = select_blends(altered)
+    selection_columns = ["horizon", "pollutant", "forest", "baseline", "forest_weight", "selection_mae"]
+    pd.testing.assert_frame_equal(choices[selection_columns], altered_choices[selection_columns])
 
 
 def test_daily_bootstrap_gain_keeps_paired_days():

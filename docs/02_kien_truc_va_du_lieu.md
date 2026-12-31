@@ -49,17 +49,17 @@ Tất cả trạm vẫn có dòng đến 21/06/2022. Dữ liệu [Open-Meteo ERA
 
 ### Căn cứ chọn mốc chia cho sáu trạm
 
-Chia tuần tự theo thời gian để mô phỏng dự báo tương lai. [Hyndman và Athanasopoulos, Forecasting: Principles and Practice, chương 5](https://otexts.com/fpp3/toolbox.html#training-and-test-sets) nêu khoảng 20% cho Test như một thông lệ tùy độ dài chuỗi và tầm dự báo. Tỷ lệ ở đây xuất phát từ độ phủ nhãn theo trạm. Mẫu sơ bộ cần đủ ba chất tại giờ phát và ba giờ đích (+1, +6, +24 giờ), tất cả cùng tập.
+Chia tuần tự theo thời gian để mô phỏng dự báo tương lai, theo [Hyndman và Athanasopoulos, Forecasting: Principles and Practice, chương 5](https://otexts.com/fpp3/toolbox.html#evaluating-point-forecast-accuracy). Không xáo trộn các giờ hay áp một tỷ lệ phần trăm cố định. Giữ Test 01/06–27/07 để đánh giá cả sáu trạm; chuyển đầu Validation sang 07/05 để tăng Train nhưng vẫn còn hai đoạn Validation đủ dùng cho chọn model và hiệu chỉnh khoảng. Mẫu sơ bộ cần đủ ba chất tại giờ phát và ba giờ đích (+1, +6, +24 giờ), tất cả cùng tập. Đây là lựa chọn theo độ phủ, chưa chứng minh tối ưu về sai số.
 
 | Tập | Khoảng ngày năm 2021, kể cả hai đầu | Ngày lịch | Mẫu sơ bộ | Tỷ lệ mẫu |
 | --- | --- | ---: | ---: | ---: |
-| Train | 23/02 – 30/04 | 67 | 4.790 | 36,63% |
-| Validation | 01/05 – 31/05 | 31 | 3.793 | 29,01% |
+| Train | 23/02 – 06/05 | 73 | 5.654 | 43,24% |
+| Validation | 07/05 – 31/05 | 25 | 2.929 | 22,40% |
 | Test | 01/06 – 27/07 | 57 | 4.493 | 34,36% |
 
-Chọn tháng 5 trọn vẹn để chọn cấu hình vì cả sáu trạm có 464–701 mẫu Validation mỗi trạm. Giữ tháng 6 trong Test giúp trạm 1 có 204 mẫu thay vì 66 nếu chỉ dùng 01–27/07. Dừng ở 27/07 vì sau ngày đó trạm 5 hết nhãn đầy đủ. Nếu dùng Test quý II/2022, trạm 1 và 5 đều vắng mặt. [Bảng so sánh mốc cắt](../reports/sample_coverage.csv) dùng ngày kết thúc loại trừ.
+Validation vẫn có cả sáu trạm. Giữ tháng 6 trong Test giúp trạm 1 có 204 mẫu sơ bộ thay vì 66 nếu chỉ dùng 01–27/07. Dừng ở 27/07 vì sau ngày đó trạm 5 hết nhãn đầy đủ. Nếu dùng Test quý II/2022, trạm 1 và 5 đều vắng mặt. [Bảng so sánh mốc cắt](../reports/sample_coverage.csv) dùng ngày kết thúc loại trừ.
 
-Đổi lại, Train ngắn và kết quả không đại diện cho cả năm. Các mốc trên đã được ghi trong [quy ước chia tập](03_quy_uoc_chia_tap.md) trước khi chọn ngưỡng làm sạch. Đây là số liệu trước khi kiểm tra lịch sử và làm sạch nhãn. [Số liệu sau lọc](#tập-mẫu-chung-và-chuẩn-hóa) dùng cho huấn luyện và đánh giá. Giữ riêng giai đoạn muộn nếu đánh giá thêm bốn trạm có đủ nhãn.
+Train dài thêm 864 mẫu so với mốc cũ, Test giữ nguyên. Mốc mới được chọn sau khi đã xem độ phủ dữ liệu và kết quả Test cũ, nên Test hiện tại không còn là phép đánh giá mù độc lập; không dùng MAE Test để chọn mốc. Bảng trên là số liệu sơ bộ trước khi kiểm tra lịch sử và làm sạch nhãn. [Số liệu sau lọc](#tập-mẫu-chung-và-chuẩn-hóa) dùng cho huấn luyện và đánh giá. Kết quả chỉ đại diện cho giai đoạn khảo sát; nếu muốn kết luận rộng hơn cần dữ liệu tương lai chưa dùng để thiết kế.
 
 ### Làm sạch và cảnh báo
 
@@ -84,14 +84,14 @@ Sau khi có cả `features.parquet` và `baselines.parquet`, chạy `python -m a
 
 | Tập | Giờ theo trạm | Loại do vượt biên | Thiếu đầu vào | Thiếu nhãn | Thiếu baseline | Còn lại |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Train | 9.503 | 144 | 4.882 | 824 | 0 | 3.653 |
-| Validation | 4.464 | 144 | 638 | 142 | 0 | 3.540 |
+| Train | 10.367 | 144 | 4.882 | 824 | 0 | 4.517 |
+| Validation | 3.600 | 144 | 638 | 142 | 0 | 2.676 |
 | Test | 8.208 | 144 | 3.761 | 694 | 0 | 3.609 |
 
 [Thống kê từng trạm](../reports/split_counts.csv) chỉ tính nguyên nhân đầu tiên khiến mỗi dòng bị loại. Tất cả 6 trạm đều có mẫu trong cả ba tập. Trạm 1 còn 93 mẫu Test nên cần trình bày số mẫu kèm kết quả từng trạm.
 
 - `samples.parquet` chứa 10.802 dòng ở đơn vị gốc, sắp theo giờ phát rồi mã trạm. Cột `split` đánh dấu `train`, `validation`, `test`. Khóa duy nhất là `station, issued_at`.
-- `metadata.json` lưu mốc chia, số mẫu, thứ tự các cột và tham số của bốn bộ `StandardScaler`. Một bộ dành cho X, một bộ cho ba nhãn tại mỗi mốc 1, 6, 24 giờ. Các bộ chuẩn hóa chỉ học từ 3.653 dòng Train.
+- `metadata.json` lưu mốc chia, số mẫu, thứ tự các cột và tham số của bốn bộ `StandardScaler`. Một bộ dành cho X, một bộ cho ba nhãn tại mỗi mốc 1, 6, 24 giờ. Các bộ chuẩn hóa chỉ học từ 4.517 dòng Train.
 - Dùng [hướng dẫn đọc mẫu](03_quy_uoc_chia_tap.md#lấy-x-và-y) để nạp lại các bộ chuẩn hóa. Khi chấm điểm, dùng giá trị gốc và ghép bằng khóa `station, issued_at, horizon, pollutant`.
 
 ## 2.3 Model
@@ -119,30 +119,30 @@ Bảng trung gian `data/processed/baselines.parquet` có một dòng cho mỗi `
 
 Sau khi tạo `samples.parquet` và `metadata.json` theo [quy ước chia tập](03_quy_uoc_chia_tap.md), chạy `python -m airguard.models.train_trees` tại thư mục gốc. Mã huấn luyện ở `src/airguard/models/trees.py` và `train_trees.py`. Lệnh tạo 3 cây đa nhiệm, 3 RF đa nhiệm và 9 RF đơn nhiệm; mỗi mốc 1, 6, 24 giờ dùng một model chung cho ba chất và một model riêng cho từng chất.
 
-- Tất cả model học trên đúng 3.653 dòng Train, cùng 63 cột `FEATURE_COLUMNS`. Nhãn được chuẩn hóa bằng bộ `Y_h` học trên Train để ba chất có trọng số tương đương khi xây cây; dự báo được đổi về µg/m³ trước khi tính sai số. RF riêng dùng cùng các dòng và thứ tự X, chỉ lấy một cột nhãn.
-- Cây thử 8 cấu hình `max_depth` và `min_samples_leaf`. RF thử 8 cấu hình độ sâu, số mẫu tối thiểu ở lá và tỷ lệ đặc trưng với 96 cây; hai cấu hình có MAE chuẩn hóa thấp nhất được huấn luyện lại với 320 cây. Cấu hình cuối chọn bằng MAE trên **2.015 mẫu đầu Validation**, lấy trung bình ba chất ở model đa nhiệm. `random_state=42`; không dùng Test để chọn tham số.
-- Tháng 5 được tách theo thời gian: 2.015 mẫu có cả nhãn 24 giờ trước 16/05 để chọn model/trọng số; 141 mẫu sát biên bị bỏ khỏi hai bước đó; 1.384 mẫu từ 16/05 để hiệu chỉnh khoảng. Nửa độ rộng khoảng 80% là phân vị sai số tuyệt đối trên phần hiệu chỉnh, tính riêng cho từng mốc và chất theo hạng `ceil((n+1) × 0,8)`; cận dưới được chặn tại 0 µg/m³. Đây là khoảng sai số thực nghiệm; dữ liệu biến đổi theo thời gian nên không bảo đảm đúng 80% trên Test.
-- Phương án `rf_blend` là dự báo **kết hợp**, không phải RF đa nhiệm thuần: với mỗi mốc và chất, thử RF chung hoặc riêng ghép với Persistence hoặc Same-hour theo 11 trọng số từ 0 đến 1. Chọn MAE thấp nhất trên 2.015 mẫu đầu Validation; kiểm tra sai số trên 1.384 mẫu cuối và Test. Toàn bộ lựa chọn, trọng số và sai số kiểm tra ghi ở [tree_blend_choices.csv](../reports/tree_blend_choices.csv). Mô hình RF gốc và hai baseline vẫn xuất riêng để so sánh công bằng.
+- Tất cả model học trên đúng 4.517 dòng Train, cùng 63 cột `FEATURE_COLUMNS`. Nhãn được chuẩn hóa bằng bộ `Y_h` học trên Train để ba chất có trọng số tương đương khi xây cây; dự báo được đổi về µg/m³ trước khi tính sai số. RF riêng dùng cùng các dòng và thứ tự X, chỉ lấy một cột nhãn.
+- Cây thử 8 cấu hình `max_depth` và `min_samples_leaf`. RF thử 8 cấu hình độ sâu, số mẫu tối thiểu ở lá và tỷ lệ đặc trưng với 96 cây; hai cấu hình có MAE chuẩn hóa thấp nhất được huấn luyện lại với 320 cây. Cấu hình cuối chọn bằng MAE trên **1.151 mẫu đầu Validation**, lấy trung bình ba chất ở model đa nhiệm. `random_state=42`; không dùng Test để chọn tham số.
+- Validation được tách theo thời gian: 1.151 mẫu có cả nhãn 24 giờ trước 16/05 để chọn model/trọng số; 141 mẫu sát biên bị bỏ khỏi hai bước đó; 1.384 mẫu từ 16/05 để hiệu chỉnh khoảng. Nửa độ rộng khoảng 80% là phân vị sai số tuyệt đối trên phần hiệu chỉnh, tính riêng cho từng mốc và chất theo hạng `ceil((n+1) × 0,8)`; cận dưới được chặn tại 0 µg/m³. Đây là khoảng sai số thực nghiệm; dữ liệu biến đổi theo thời gian nên không bảo đảm đúng 80% trên Test.
+- Phương án `rf_blend` là dự báo **kết hợp**, không phải RF đa nhiệm thuần: với mỗi mốc và chất, thử RF chung hoặc riêng ghép với Persistence hoặc Same-hour theo 11 trọng số từ 0 đến 1. Chọn MAE thấp nhất trên 1.151 mẫu đầu Validation; kiểm tra sai số trên 1.384 mẫu cuối và Test. Toàn bộ lựa chọn, trọng số và sai số kiểm tra ghi ở [tree_blend_choices.csv](../reports/tree_blend_choices.csv). Mô hình RF gốc và hai baseline vẫn xuất riêng để so sánh công bằng.
 - [tree_blend_uncertainty.csv](../reports/tree_blend_uncertainty.csv) ghi mức giảm MAE so với Persistence trên Test và khoảng 95% thực nghiệm bằng 2.000 lần lấy mẫu lại theo **ngày** (43 ngày có mẫu, seed 42). Ghép cặp dự báo theo trạm–giờ trước khi lấy mẫu lại. Đây là phép kiểm tra độ nhạy mô tả, không thay thế một tập Test tương lai độc lập.
 - `models/` chứa 15 file Joblib và `tree_manifest.json` (tham số, trọng số kết hợp, phiên bản scikit-learn, số mẫu, thứ tự cột). Thư mục này bị Git bỏ qua và cần tạo lại ở máy chạy app. `data/processed/tree_predictions.parquet` chứa dự báo Validation và Test của ba loại cây, phương án kết hợp và hai baseline trên đúng tập mẫu chung; file cũng không đưa lên Git.
 - [Lượt thử tham số](../reports/tree_tuning.csv), [mức quan trọng của đặc trưng](../reports/tree_feature_importance.csv), [độ rộng khoảng](../reports/tree_intervals.csv) và [chỉ số theo tập/trạm](../reports/tree_metrics.csv) là đầu ra có thể kiểm tra. Feature importance là mức giảm độ hỗn tạp khi chia cây; các đặc trưng trễ và trung bình có tương quan nên không được diễn giải như tác động nhân quả.
 - Hàm `what_if_at` cho RF đa nhiệm và `what_if_blend_at` cho phương án kết hợp trả đúng các cột `pollutant, base, value` cho `app/utils/data.py`. Khi đổi giá trị hiện tại một lượng Δ, ba trung bình 3/6/24 giờ của biến đó đổi Δ/3, Δ/6, Δ/24; các giá trị trễ giữ nguyên. Với `rf_blend`, nhánh Persistence của PM2.5 cũng đổi theo số hiện tại. Trang app vẫn cần thành viên 3 kết nối hàm tương ứng với nguồn dự báo thật.
 
-**Kết quả Test của mô hình cây:** [bảng chi tiết](../reports/tree_metrics.csv) dùng cùng 3.609 mẫu Test cho mọi model. RF đa nhiệm thuần giảm MAE so với Persistence ở 4/9 cặp mốc–chất; RF kết hợp giảm MAE ở 9/9 cặp khi gộp trạm, nhưng chỉ 49/54 cặp nếu xét riêng từng trạm (trạm 1: 7/9 với 93 mẫu). RF đa nhiệm thuần không thắng RF đơn nhiệm ở phần lớn cặp, vì vậy không được dùng chỉ số của `rf_blend` để tuyên bố lợi thế học đa nhiệm. Mốc Train ngắn và số mẫu Test theo trạm chênh lệch lớn là các giới hạn cần xem khi diễn giải. Test đã được xem trong quá trình phát triển nên các cải tiến sau đó chỉ là kết quả thực nghiệm, chưa phải phép đánh giá mù độc lập; muốn kết luận tổng quát hóa mạnh hơn cần thêm dữ liệu tương lai chưa dùng để thiết kế.
+**Kết quả Test của mô hình cây:** [bảng chi tiết MAE/RMSE/R² và số mẫu theo trạm](../reports/tree_metrics.csv) dùng cùng 3.609 mẫu Test cho mọi model. RF đa nhiệm thuần giảm MAE so với Persistence ở 4/9 cặp mốc–chất; RF kết hợp giảm MAE ở 9/9 cặp khi gộp trạm, nhưng chỉ 48/54 cặp nếu xét riêng từng trạm (trạm 1: 6/9 với 93 mẫu). RF đa nhiệm thuần không thắng RF đơn nhiệm ở phần lớn cặp, vì vậy không được dùng chỉ số của `rf_blend` để tuyên bố lợi thế học đa nhiệm. Test đã được xem trong quá trình phát triển trước khi đổi mốc Train nên các chỉ số sau đây là **kết quả thực nghiệm**, chưa phải phép đánh giá mù độc lập; muốn kết luận tổng quát hóa mạnh hơn cần thêm dữ liệu tương lai chưa dùng để thiết kế.
 
-| Mốc | Chất | Giữ số hiện tại · MAE | RF chung · MAE | RF riêng · MAE | RF kết hợp · MAE |
-| ---: | --- | ---: | ---: | ---: | ---: |
-| 1 giờ | PM2.5 | 3,08 | 3,74 | 3,07 | 3,04 |
-| 1 giờ | NO₂ | 9,94 | 10,61 | 9,41 | 9,27 |
-| 1 giờ | O₃ | 11,45 | 11,48 | 10,55 | 10,31 |
-| 6 giờ | PM2.5 | 6,88 | 6,66 | 5,98 | 6,02 |
-| 6 giờ | NO₂ | 32,05 | 16,81 | 15,18 | 13,38 |
-| 6 giờ | O₃ | 28,89 | 20,28 | 19,16 | 16,50 |
-| 24 giờ | PM2.5 | 6,21 | 7,82 | 7,44 | 6,01 |
-| 24 giờ | NO₂ | 14,56 | 14,24 | 14,64 | 13,86 |
-| 24 giờ | O₃ | 17,72 | 18,98 | 19,83 | 16,70 |
+| Mốc | Chất | Persistence MAE | RF chung MAE | RF riêng MAE | RF kết hợp MAE | RF kết hợp RMSE | RF kết hợp R² |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 giờ | PM2.5 | 3,08 | 3,69 | 3,08 | 3,05 | 6,66 | 0,486 |
+| 1 giờ | NO₂ | 9,94 | 10,31 | 8,98 | 8,84 | 13,21 | 0,858 |
+| 1 giờ | O₃ | 11,45 | 11,18 | 10,34 | 10,12 | 15,44 | 0,746 |
+| 6 giờ | PM2.5 | 6,88 | 7,11 | 6,00 | 6,14 | 9,74 | −0,140 |
+| 6 giờ | NO₂ | 32,05 | 15,08 | 14,22 | 13,47 | 18,74 | 0,710 |
+| 6 giờ | O₃ | 28,89 | 18,80 | 18,49 | 16,23 | 22,85 | 0,429 |
+| 24 giờ | PM2.5 | 6,21 | 7,82 | 7,86 | 6,00 | 9,88 | −0,271 |
+| 24 giờ | NO₂ | 14,56 | 13,85 | 14,22 | 13,62 | 19,46 | 0,688 |
+| 24 giờ | O₃ | 17,72 | 17,87 | 17,79 | 16,38 | 23,24 | 0,437 |
 
-Đơn vị MAE là µg/m³; số trong bảng làm tròn hai chữ số, chạy với scikit-learn 1.10.0 (phiên bản lưu trong manifest). Baseline số cùng giờ ngày gần nhất còn thấp hơn RF chung ở cả ba chất tại mốc 6 giờ; xem file chỉ số để đối chiếu. Khoảng lấy mẫu lại cho mức cải thiện của `rf_blend` ở NO₂ và PM2.5 sau 24 giờ **đi qua 0**; không nên khẳng định lợi ích ở hai cặp này đã chắc chắn. Độ phủ Test của khoảng 80% là 82,1–92,3% với `rf_blend` và 76,3–89,5% với RF chung; mức phủ cao hơn 80% có thể đồng nghĩa khoảng quá rộng. Tại 1 giờ, phép giữ số hiện tại rất mạnh do chuỗi thay đổi chậm; RF có xu hướng làm phẳng dao động. Tại 24 giờ, thời gian Train ngắn và phân bố các tập khác nhau có thể làm mô hình suy giảm; đây là giả thuyết cần phân tích thêm theo trạm, không phải kết luận đã kiểm chứng.
+MAE và RMSE có đơn vị µg/m³; R² không có đơn vị. Số làm tròn từ file CSV, chạy với scikit-learn 1.10.0 (phiên bản lưu trong manifest). Baseline số cùng giờ ngày gần nhất còn thấp hơn RF chung ở cả ba chất tại mốc 6 giờ. R² của `rf_blend` ở PM2.5 sau 6 và 24 giờ vẫn âm dù MAE thấp hơn Persistence, nên cần trình bày cả ba chỉ số. [Khoảng lấy mẫu lại theo ngày](../reports/tree_blend_uncertainty.csv) cho mức giảm MAE của PM2.5 sau 24 giờ là 0,204 µg/m³, với cận dưới 95% thực nghiệm chỉ 0,002; kết quả này rất mong manh và phép lấy mẫu lại không sửa được việc Test đã được xem. Độ phủ Test của khoảng 80% là 82,1–92,2% với `rf_blend` và 77,2–89,3% với RF chung; mức phủ cao hơn 80% có thể đồng nghĩa khoảng quá rộng. Tại 1 giờ, phép giữ số hiện tại rất mạnh do chuỗi thay đổi chậm; RF có xu hướng làm phẳng dao động. Phân bố các tập khác nhau có thể làm mô hình suy giảm ở mốc 24 giờ; đây là giả thuyết cần kiểm tra thêm, không phải kết luận đã chứng minh.
 
 **Cần bổ sung cho Linear Regression, Ridge, Lasso và SVR:** tham số đã thử và chọn, thời gian huấn luyện và kết quả đánh giá.
 

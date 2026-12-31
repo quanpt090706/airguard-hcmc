@@ -48,8 +48,8 @@ Mỗi lần dự báo cho một trạm gồm **9 giá trị**: 3 chất × 3 m�
 
 ## Trạng thái
 
-- **Dữ liệu và baseline** đã có pipeline tái tạo mẫu chung, bộ chuẩn hóa Train và hai cách dự báo đối chiếu. File đã xử lý không lưu trong Git; chạy các lệnh ở [docs/03](docs/03_quy_uoc_chia_tap.md#tái-tạo-và-kiểm-tra-dữ-liệu).
-- **Mô hình cây** đã có lệnh huấn luyện, chọn cấu hình trên phần đầu Validation, hiệu chỉnh khoảng trên phần cuối và xuất cả RF thuần lẫn phương án RF kết hợp baseline. Phương án kết hợp có MAE Test gộp trạm thấp hơn Persistence ở 9/9 cặp mốc–chất; RF đa nhiệm thuần đạt 4/9. Lợi ích của hai cặp ở mốc 24 giờ chưa vững theo phép lấy mẫu lại theo ngày; xem phương pháp và giới hạn tại [docs/02, mục 2.3](docs/02_kien_truc_va_du_lieu.md#23-model).
+- **Dữ liệu và baseline** đã có pipeline tái tạo mẫu chung, bộ chuẩn hóa chỉ học từ Train và hai cách dự báo đối chiếu. Mốc chia tuần tự theo thời gian hiện cho 4.517 Train / 2.676 Validation / 3.609 Test; file xử lý không lưu trong Git. Xem [quy ước và cách tái tạo](docs/03_quy_uoc_chia_tap.md#tái-tạo-và-kiểm-tra-dữ-liệu).
+- **Mô hình cây** đã huấn luyện lại trên mốc chia mới, chọn cấu hình trên phần đầu Validation, hiệu chỉnh khoảng trên phần cuối và xuất cả RF thuần lẫn RF kết hợp baseline. RF kết hợp có MAE Test gộp trạm thấp hơn Persistence ở 9/9 cặp mốc–chất, nhưng chỉ 48/54 khi xét từng trạm; RF đa nhiệm thuần đạt 4/9. R² của RF kết hợp ở PM2.5 sau 6 và 24 giờ vẫn âm. Test đã được xem trong quá trình phát triển nên các chỉ số này là kết quả thực nghiệm, chưa phải đánh giá mù độc lập; xem [phương pháp và kết quả](docs/02_kien_truc_va_du_lieu.md#23-model).
 - **Dashboard** vẫn dùng **số liệu minh họa** từ `app/utils/mock.py`. Phần đánh giá chung và kết nối kết quả thật qua `app/utils/data.py` chưa hoàn tất; xem [cách gắn dữ liệu thật](docs/02_kien_truc_va_du_lieu.md#26-gắn-kết-quả-thật-vào-dashboard).
 
 ## Bắt đầu nhanh
@@ -58,7 +58,7 @@ Cần **Python 3.12** và [uv](https://docs.astral.sh/uv/). Mở PowerShell tạ
 
 ```powershell
 uv venv --python 3.12 .venv
-uv pip install -e ".[app,dev]"
+uv pip install -e ".[app,dev,ml]"
 ```
 
 | Lệnh | Mục đích |
