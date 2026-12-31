@@ -52,7 +52,7 @@ Mỗi lần dự báo cho một trạm gồm **9 giá trị**: 3 chất × 3 m�
 - **Mô hình cây** đã huấn luyện lại trên mốc chia mới, chọn cấu hình trên phần đầu Validation, hiệu chỉnh khoảng trên phần cuối và xuất cả RF thuần lẫn RF kết hợp baseline. RF kết hợp có MAE Test gộp trạm thấp hơn Persistence ở 9/9 cặp mốc–chất, nhưng chỉ 48/54 khi xét từng trạm; RF đa nhiệm thuần đạt 4/9. R² của RF kết hợp ở PM2.5 sau 6 và 24 giờ vẫn âm. Test đã được xem trong quá trình phát triển nên các chỉ số này là kết quả thực nghiệm, chưa phải đánh giá mù độc lập; xem [phương pháp và kết quả](docs/02_kien_truc_va_du_lieu.md#23-model).
 - **Ridge, Lasso, SVR và đánh giá chung** đã chạy thật trên cùng 3.609 mẫu Test với mô hình cây và baseline. Không model nào thắng mọi nơi; học chung ba chất chỉ có RMSE thấp hơn học riêng ở 2/9 cặp mốc–chất. Xem [kết quả đánh giá](docs/02_kien_truc_va_du_lieu.md#24-đánh-giá).
 - **Dashboard** dùng kết quả thật ở cả bốn trang; Dự báo, Phát lại và Thử tay dùng RF kết hợp baseline.
-- **Linear Regression** chưa có kết quả, trang So sánh model hiện "chưa có"; xem [cách nộp file](docs/02_kien_truc_va_du_lieu.md#thành-viên-1-nộp-linear-regression).
+- **Linear Regression** đã có trên trang So sánh model. Xem [cách nộp file](docs/02_kien_truc_va_du_lieu.md#thành-viên-1-nộp-linear-regression).
 
 ## Bắt đầu nhanh
 
@@ -63,7 +63,7 @@ uv venv --python 3.12 .venv
 uv pip install -e ".[app,dev,ml]"
 ```
 
-File xử lý và model không có trong Git. Lần đầu, chạy [tám lệnh tạo kết quả](docs/02_kien_truc_va_du_lieu.md#26-tạo-kết-quả-cho-dashboard) trước khi mở dashboard.
+File xử lý và model không có trong Git. Lần đầu, chạy [các lệnh tạo kết quả](docs/02_kien_truc_va_du_lieu.md#26-tạo-kết-quả-cho-dashboard) trước khi mở dashboard.
 
 | Lệnh | Mục đích |
 | --- | --- |

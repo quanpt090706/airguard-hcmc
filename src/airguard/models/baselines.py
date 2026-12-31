@@ -72,7 +72,13 @@ def fit_linear_regression(X_train: pd.DataFrame, y_train: pd.DataFrame) -> Linea
 
     Vào: đặc trưng và nhãn của Train. Ra: model đã fit. Không điền nhãn thiếu.
     """
-    raise NotImplementedError
+    from sklearn.linear_model import LinearRegression
+
+    if not X_train.index.equals(y_train.index):
+        raise ValueError("X và Y phải có cùng chỉ mục và thứ tự dòng")
+    if y_train.ndim != 2 or y_train.shape[1] != len(POLLUTANTS):
+        raise ValueError("Cần đủ ba cột nhãn cho cùng một mốc")
+    return LinearRegression(fit_intercept=True).fit(X_train, y_train)
 
 
 def run(root: Path) -> None:

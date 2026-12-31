@@ -94,9 +94,11 @@ Sau khi có cả `features.parquet` và `baselines.parquet`, chạy `python -m a
 - `metadata.json` lưu mốc chia, số mẫu, thứ tự các cột và tham số của bốn bộ `StandardScaler`. Một bộ dành cho X, một bộ cho ba nhãn tại mỗi mốc 1, 6, 24 giờ. Các bộ chuẩn hóa chỉ học từ 4.517 dòng Train.
 - Dùng [hướng dẫn đọc mẫu](03_quy_uoc_chia_tap.md#lấy-x-và-y) để nạp lại các bộ chuẩn hóa. Khi chấm điểm, dùng giá trị gốc và ghép bằng khóa `station, issued_at, horizon, pollutant`.
 
+Đã tạo lại từ CSV và phản hồi thời tiết lưu cục bộ. Mỗi mô hình của Quân có 24.084 dòng Validation và 32.481 dòng Test trên các khóa chung.
+
 ## 2.3 Model
 
-Phần cây, Random Forest, Ridge, Lasso và SVR đã có thí nghiệm tái tạo được. Linear Regression còn chờ thành viên 1.
+Đã có thí nghiệm cho Linear Regression, cây quyết định, Random Forest, Ridge, Lasso và SVR.
 
 **Đã chốt:**
 - Model chính là **Random Forest đa nhiệm**: mỗi mốc 1, 6, 24 giờ có một model dự báo cùng lúc ba chất.
@@ -114,6 +116,14 @@ Sau bước làm sạch, chạy `python -m airguard.models.baselines`. Cả hai 
 Bảng trung gian `data/processed/baselines.parquet` có một dòng cho mỗi `(station, issued_at, horizon, pollutant, model)`. Cột `y_pred` ghi nồng độ dự báo (µg/m³), `source_time` ghi giờ quan trắc đã dùng. Dùng hai bảng `observations.parquet` và `labels.parquet` để giữ số hiện tại, đồng thời loại đúng các ô lịch sử nghi lỗi theo từng chất.
 
 [Bảng kiểm kê baseline](../reports/baseline_coverage.csv) đếm số giờ phát theo trạm. Cột `both_complete` yêu cầu mỗi baseline có đủ 9 dự báo. Cột `uses_older_day` đếm giờ có ít nhất một dự báo Same-hour phải lùi thêm ngày. Khi đánh giá, chỉ lấy các khóa chung của tập đã chia. Trên dashboard, cột `baseline` lấy từ `persistence`.
+
+### Linear Regression
+
+[Hàm huấn luyện](../src/airguard/models/baselines.py) dùng bình phương tối thiểu với hệ số chặn, không điều chuẩn. Mỗi mốc 1, 6, 24 giờ có một mô hình dự báo đồng thời PM2.5, NO₂ và O₃. Chỉ fit trên 4.517 mẫu Train, dùng bộ chuẩn hóa X và bộ Y tương ứng của mục 2.2. Đầu ra được đổi về µg/m³.
+
+[Chương trình xuất dự báo](../src/airguard/models/linear_baseline.py) lưu hệ số, thứ tự cột, các bộ chuẩn hóa, phiên bản thư viện và thời gian fit vào `models/linear.json`. Lần chạy với scikit-learn 1.10.0 mất khoảng 125, 27 và 32 ms cho ba mốc, chỉ tính thời gian fit. Khi nạp lại, dự báo Validation khớp với kết quả của scikit-learn.
+
+Trên toàn bộ 2.676 mẫu [Validation](../reports/linear_validation.csv), Linear Regression có MAE thấp hơn Persistence ở 8/9 tổ hợp chất và mốc, thấp hơn cả hai baseline ở 7/9. Mô hình có 26 dự báo âm trên 24.084 dự báo. Giữ nguyên kết quả để đánh giá hồi quy và ghi nhận giới hạn này. Không chọn tham số dựa vào Test. [Hướng dẫn tạo hai bảng dự báo](03_quy_uoc_chia_tap.md#dự-báo-đối-chiếu-của-quân).
 
 ### Cây quyết định và Random Forest · Thành viên 2
 
@@ -180,6 +190,7 @@ Chạy `python -m airguard.evaluation.run`. Lệnh ghép file dự báo của c�
 | RF kết hợp baseline | **3,05** | 6,14 | 6,00 | 8,84 | **13,47** | **13,62** | **10,12** | **16,23** | 16,38 |
 | Cây quyết định | 3,92 | 7,47 | 8,13 | 12,76 | 17,56 | 15,58 | 13,31 | 22,57 | 20,84 |
 | SVR | 3,80 | **5,76** | **5,53** | 11,68 | 16,76 | 14,76 | 13,43 | 18,29 | 17,16 |
+| Linear Regression | 3,26 | 7,02 | 6,57 | 8,80 | 15,80 | 13,94 | 10,40 | 17,85 | 17,31 |
 | Ridge | 3,24 | 6,88 | 6,55 | 8,77 | 15,88 | **13,62** | 10,40 | 18,20 | 16,63 |
 | Lasso | 3,11 | 6,90 | 6,20 | **8,72** | 15,69 | 13,64 | 10,36 | 17,53 | **16,21** |
 | Số cùng giờ ngày gần nhất | 6,46 | 6,22 | 6,21 | 14,98 | 14,60 | 14,56 | 17,85 | 17,30 | 17,72 |
@@ -218,13 +229,14 @@ Trạm 1 khó nhất với NO₂ và O₃ nhưng chỉ có 93 mẫu, nên cần 
 
 ### Thành viên 1 nộp Linear Regression
 
-Lưu `data/processed/linear_predictions.parquet` với các cột `station`, `issued_at`, `horizon`, `pollutant`, `split`, `model`, `y_true`, `y_pred`. Cột `model` ghi `linear`, đủ mọi mẫu Validation và Test, đơn vị µg/m³. Sau đó chạy lại `python -m airguard.evaluation.run`; trang So sánh model tự hiện kết quả thay chữ "chưa có", không cần sửa code.
+Lệnh `python -m airguard.models.linear_baseline --test` dùng cùng hệ số đã lưu để tạo `data/processed/linear_predictions.parquet` với các cột `station`, `issued_at`, `horizon`, `pollutant`, `split`, `model`, `y_true`, `y_pred`. Cột `model` ghi `linear`, đủ mọi mẫu Validation và Test, đơn vị µg/m³. File chung chặn dự báo âm tại 0 trước khi hiệu chỉnh khoảng và chấm điểm. Hai bảng riêng của Quân giữ dự báo gốc để kiểm tra. Chạy lại `python -m airguard.evaluation.run` và khởi động lại dashboard để đọc kết quả mới.
 
 ## 2.5 File trao đổi giữa các bước
 
 | File | Tạo bởi | Dùng bởi | Cột |
 | --- | --- | --- | --- |
 | `data/processed/observations.parquet` | data | app (observations, history) | `station`, các cột OBSERVATION_COLUMNS: `time`, `pm25`, `no2`, `o3`, `temperature`, `humidity`, `wind_speed`, `rain`, `anomaly`, `anomaly_reason` |
+| `data/processed/quan_validation.parquet`, `data/processed/quan_test.parquet` | Quân | Hoàng Anh, đánh giá theo từng tập | `station`, `issued_at`, `horizon`, `pollutant`, `model`, `y_true`, `y_pred` |
 | `reports/predictions.parquet` | evaluation | app (forecasts, forecast_at) | `station`, các cột FORECAST_COLUMNS: `issued_at`, `horizon`, `pollutant`, `value`, `low`, `high`, `baseline` |
 | `reports/metrics.csv` | evaluation | app (metrics) | Đúng METRIC_COLUMNS: `station`, `model`, `horizon`, `pollutant`, `mae`, `rmse`, `r2`, `coverage`, `n` |
 
@@ -248,6 +260,8 @@ python -m airguard.data.quality
 python -m airguard.features.build
 python -m airguard.models.baselines
 python -m airguard.features.split
+python -m airguard.models.linear_baseline
+python -m airguard.models.linear_baseline --test
 python -m airguard.models.train_trees
 python -m airguard.models.train_regression
 python -m airguard.evaluation.run
@@ -259,6 +273,6 @@ Các trang không tự đọc file: mọi dữ liệu đi qua `app/utils/data.py
 
 | Thành viên | Thư mục và file | Cập nhật docs |
 | --- | --- | --- |
-| 1 · Dữ liệu và mô hình cơ sở | `src/airguard/data/`, `src/airguard/features/`, `src/airguard/models/baselines.py`, `data/processed/observations.parquet` | 2.2, phần mốc đối chiếu và Linear Regression ở 2.3 |
+| 1 · Dữ liệu và mô hình cơ sở | `src/airguard/data/`, `src/airguard/features/`, `src/airguard/models/baselines.py`, `src/airguard/models/linear_baseline.py`, bảng mẫu và dự báo đối chiếu trong `data/processed/` | 2.2, phần mốc đối chiếu và Linear Regression ở 2.3 |
 | 2 · Mô hình cây và học đa nhiệm | `src/airguard/models/trees.py`, `src/airguard/models/train_trees.py`, đầu ra `models/` và `reports/tree_*.csv` | Phần cây và Random Forest ở 2.3 |
 | 3 · Hồi quy, đánh giá và dashboard | `src/airguard/models/linear.py`, `src/airguard/models/train_regression.py`, `src/airguard/evaluation/`, `src/airguard/journey.py`, `reports/`, `app/` | Phần Ridge, Lasso, SVR ở 2.3, mục 2.4 đến 2.6, docs/01, [docs/04](04_giai_thich_code_tv3.md) |

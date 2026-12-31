@@ -124,4 +124,59 @@ assert len(checked) == 2676 * 9 and checked["y_pred"].notna().all()
 
 Lặp lại theo từng mô hình. Nếu thiếu dự báo, đối chiếu các khóa bị thiếu trước khi tính điểm. Cột `baseline` trên dashboard lấy từ Persistence.
 
+## Dự báo đối chiếu của Quân
+
+Sau khi chạy lại các bước trên theo mốc Validation **07/05/2021**, huấn luyện lại Linear Regression trên 4.517 mẫu Train và xuất dự báo cho toàn bộ Validation. Hai phần Validation ở mục mô hình cây chỉ phục vụ việc chọn cấu hình và hiệu chỉnh khoảng của TV2. Giữ đủ 2.676 mẫu khi bàn giao.
+
+```bash
+python -m airguard.models.linear_baseline
+```
+
+Lệnh ghi `models/linear.json`, [bảng kiểm tra Validation](../reports/linear_validation.csv) và `data/processed/quan_validation.parquet`. Khi đã khóa cấu hình, dùng lệnh sau để xuất Test từ đúng mô hình đã lưu. Lệnh này không huấn luyện lại và không chấm điểm Test.
+
+```bash
+python -m airguard.models.linear_baseline --test
+```
+
+| File trong `data/processed/` | Mẫu | Dòng mỗi mô hình | Tổng dòng |
+| --- | ---: | ---: | ---: |
+| `quan_validation.parquet` | 2.676 | 24.084 | 72.252 |
+| `quan_test.parquet` | 3.609 | 32.481 | 97.443 |
+
+Lệnh `--test` còn tạo `linear_predictions.parquet` cho bộ đánh giá chung. File chỉ chứa `linear`, có cột `split`, gồm 24.084 dòng Validation và 32.481 dòng Test. Chặn dự báo âm tại 0 trong file chung theo quy tắc của Ridge, Lasso và SVR. Hai file `quan_*` ở trên dùng đối chiếu dự báo gốc. Hai baseline đã có trong file của Long.
+
+Long xem [năm bộ cột cho Ablation Study](05_ablation.md) để nạp cùng mẫu và nhãn.
+
+```python
+import pandas as pd
+from airguard.models.baselines import FORECAST_KEYS
+
+quan = pd.read_parquet("data/processed/quan_validation.parquet")
+assert not quan.duplicated(FORECAST_KEYS + ["model"]).any()
+assert quan.groupby("model").size().to_dict() == {
+    "linear": 24084, "persistence": 24084, "same_hour": 24084,
+}
+assert quan.groupby(FORECAST_KEYS)["y_true"].nunique().eq(1).all()
+```
+
+## Đánh giá thời gian mở rộng
+
+Hoàng Anh dùng kỳ **01/04–21/06/2022** để kiểm tra các mô hình đã khóa sau gần một năm. Kỳ này lấy theo [độ phủ đã khảo sát](../reports/sample_coverage.csv) ở dòng `late_test / test`. Trạm 1 và 5 có số đo đến tháng 6/2022 nhưng ngày cuối đủ ba chất lần lượt là 09/10/2021 và 27/07/2021. Vì vậy, so sánh riêng hai giai đoạn trên cùng bốn trạm.
+
+| Kỳ | Trạm 2 | Trạm 3 | Trạm 4 | Trạm 6 | Tổng mẫu |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Test 01/06–27/07/2021 | 739 | 667 | 829 | 751 | 2.986 |
+| Mở rộng 01/04–21/06/2022 | 1.362 | 857 | 1.133 | 1.359 | 4.711 |
+
+Sau bước xuất Test của Quân, chạy từ thư mục gốc với cùng dữ liệu đã xử lý và `models/linear.json`.
+
+```bash
+python -m airguard.features.temporal
+```
+
+- `data/processed/temporal_test.parquet` có cùng cột với `samples.parquet`, mang nhãn `split = temporal_test`. Dùng 63 đặc trưng theo thứ tự cũ và bộ chuẩn hóa trong `metadata.json` nếu mô hình cần. Lịch sử được phép bắt đầu trước 01/04. Giờ đích +24h phải trước 00h ngày 22/06 theo giờ TP.HCM. Xem [số giờ bị loại theo từng điều kiện](../reports/temporal_counts.csv).
+- `data/processed/quan_temporal_test.parquet` có 127.197 dòng, gồm 42.399 dòng cho mỗi mô hình đối chiếu. Khóa, đơn vị và cách kiểm tra nhãn giống phần trên. Đọc `quan_test.parquet` và lọc `station.isin([2, 3, 4, 6])` cho kỳ 2021, được 26.874 dòng mỗi mô hình.
+
+Các mô hình khác cần dự báo trên đúng các khóa mở rộng bằng mô hình đã lưu. Giữ nguyên ngưỡng, hệ số, trọng số kết hợp và khoảng đã hiệu chỉnh. Báo cáo MAE, RMSE, R² và số mẫu riêng theo kỳ, chất, mốc và trạm, kèm dòng gộp bốn trạm của mỗi kỳ. Giữ bảng Test sáu trạm ban đầu. Mùa và tỷ trọng mẫu từng trạm khác nhau giữa hai kỳ nên cần xem cả kết quả từng trạm khi giải thích chênh lệch.
+
 Xem thêm [phân công thành viên](../README.md) và [kiến trúc, dữ liệu trao đổi giữa các bước](02_kien_truc_va_du_lieu.md).

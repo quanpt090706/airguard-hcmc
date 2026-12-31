@@ -9,7 +9,7 @@ samples.parquet (mẫu chung, đã chia Train / Validation / Test)
    │
    ├─ train_regression.py ── gọi linear.py ──► regression_predictions.parquet
    ├─ train_trees.py (TV2) ──────────────────► tree_predictions.parquet
-   └─ Linear Regression (TV1, chưa có) ──────► linear_predictions.parquet
+   └─ Linear Regression (TV1)          ──────► linear_predictions.parquet
                                                    │
 evaluation/run.py  ◄───────────────────────────────┘
    1. combine.py    ghép, kiểm tra mọi model cùng mẫu
