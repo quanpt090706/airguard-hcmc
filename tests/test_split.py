@@ -149,3 +149,75 @@ def test_export_rejects_missing_test_station(tmp_path):
     with pytest.raises(ValueError, match="Test"):
         run(tmp_path)
     assert not (directory / "samples.parquet").exists()
+
+
+def test_single_window_matches_main_filters_and_boundaries():
+    from airguard.features.split import select_samples, select_window
+
+    features, baselines = fixtures()
+    features.loc[2, "ready"] = False
+    features.loc[5, "y_o3_24h"] = np.nan
+    baselines = baselines.drop(index=8 * 18 + 1)
+    for h in (24, 25):
+        hour = END - pd.Timedelta(hours=h)
+        features = pd.concat([features, features.iloc[[11]].assign(issued_at=hour)])
+        extra = baselines[(baselines.station == 4) & (baselines.issued_at == TEST)]
+        baselines = pd.concat([baselines, extra.assign(issued_at=hour)])
+    main, report = select_samples(features, baselines)
+    window, audit = select_window(features, baselines, start=TEST, stop=END, name="test")
+    pd.testing.assert_frame_equal(window, main[main.split == "test"].reset_index(drop=True))
+    pd.testing.assert_frame_equal(audit, report[report.split == "test"].reset_index(drop=True))
+    assert window.issued_at.min() == TEST
+    assert window.issued_at.max() == END - pd.Timedelta(hours=25)
+    assert audit.cross_boundary.sum() == 1
+    assert len(window) == 4
+
+
+def test_temporal_export_uses_frozen_model_and_separate_files(tmp_path, monkeypatch):
+    from airguard.config import TEMPORAL_PERIOD
+    from airguard.features import split, temporal
+    from airguard.models import linear_baseline
+
+    directory = tmp_path / "data" / "processed"
+    directory.mkdir(parents=True)
+    features, baselines = fixtures()
+    start = pd.Timestamp(TEMPORAL_PERIOD[0], tz=TIMEZONE)
+
+    def with_later_rows(table):
+        later = table[table.issued_at.eq(TEST) & table.station.isin([2, 3, 4, 6])]
+        return pd.concat([table, later.assign(issued_at=start)], ignore_index=True)
+
+    features = with_later_rows(features)
+    baselines = with_later_rows(baselines)
+    baselines["y_pred"] = 1.
+    baselines["source_time"] = baselines.issued_at
+    features[list(POLLUTANTS)] = 1.
+    features.to_parquet(directory / "features.parquet", index=False)
+    baselines.to_parquet(directory / "baselines.parquet", index=False)
+    split.run(tmp_path)
+    linear_baseline.run(tmp_path)
+    artifact = tmp_path / "models" / "linear.json"
+    frozen = {p: p.read_bytes() for p in [artifact, *directory.iterdir()]}
+    monkeypatch.setattr(linear_baseline, "fit_linear_regression", lambda *_: pytest.fail("Fit lại"))
+    temporal.run(tmp_path)
+    assert all(p.read_bytes() == value for p, value in frozen.items())
+    rows = pd.read_parquet(directory / "temporal_test.parquet")
+    assert rows.issued_at.eq(start).all() and rows.split.eq("temporal_test").all()
+    assert rows.station.tolist() == [2, 3, 4, 6]
+    result = pd.read_parquet(directory / "quan_temporal_test.parquet")
+    assert result.groupby("model").size().to_dict() == {
+        "persistence": 36, "same_hour": 36, "linear": 36,
+    }
+    assert result.groupby(["station", "horizon", "pollutant"]).y_true.nunique().eq(1).all()
+    missing_station = features.issued_at.eq(start) & features.station.eq(3)
+    features.loc[~missing_station].to_parquet(directory / "features.parquet", index=False)
+    with pytest.raises(ValueError, match="Độ phủ"):
+        temporal.run(tmp_path)
+    features.to_parquet(directory / "features.parquet", index=False)
+    baselines.loc[baselines.issued_at.eq(start), "source_time"] = start + pd.Timedelta(hours=1)
+    baselines.to_parquet(directory / "baselines.parquet", index=False)
+    with pytest.raises(ValueError, match="sau giờ phát"):
+        temporal.run(tmp_path)
+    artifact.write_text("{}")
+    with pytest.raises(ValueError, match="khác cấu hình"):
+        temporal.run(tmp_path)

@@ -53,6 +53,49 @@ def _baseline_availability(predictions: pd.DataFrame) -> pd.DataFrame:
     return counts.eq(len(TARGETS))
 
 
+def _select_complete(
+    raw: pd.DataFrame, part: pd.DataFrame, availability: pd.DataFrame, name: str,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Lọc các giờ có nhãn trong kỳ, mỗi giờ bị loại chỉ tính một lý do."""
+    audit = pd.DataFrame(index=pd.Index(STATIONS.keys(), name="station"))
+    audit["hours"] = raw.station.value_counts().reindex(audit.index, fill_value=0)
+    audit["cross_boundary"] = audit.hours - part.station.value_counts().reindex(
+        audit.index, fill_value=0
+    )
+    part = part.join(availability, on=KEYS, validate="one_to_one")
+    checks = {
+        "missing_inputs": part.ready.eq(True).fillna(False)
+        & np.isfinite(part[FEATURE_COLUMNS]).all(axis=1),
+        "missing_targets": np.isfinite(part[TARGETS]).all(axis=1),
+        "missing_persistence": part[PERSISTENCE].eq(True),
+        "missing_same_hour": part.same_hour.eq(True),
+    }
+    valid = pd.Series(True, index=part.index)
+    for reason, passed in checks.items():
+        removed = part.loc[valid & ~passed, "station"]
+        audit[reason] = removed.value_counts().reindex(audit.index, fill_value=0)
+        valid &= passed
+    selected = part.loc[valid, [*KEYS, *FEATURE_COLUMNS, *TARGETS]]
+    audit["kept"] = selected.station.value_counts().reindex(audit.index, fill_value=0)
+    return selected.assign(split=name), audit.reset_index().assign(split=name)
+
+
+def select_window(
+    features: pd.DataFrame, predictions: pd.DataFrame, *,
+    start: pd.Timestamp, stop: pd.Timestamp, name: str,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Áp dụng tiêu chí mẫu chung cho một kỳ đánh giá độc lập [start, stop)."""
+    if start >= stop:
+        raise ValueError("Các mốc chia phải tăng dần")
+    raw = features.loc[features.issued_at.between(start, stop, inclusive="left")]
+    validate_keys(raw[KEYS].rename(columns={"issued_at": "time"}))
+    last = raw.issued_at + pd.Timedelta(hours=max(HORIZONS))
+    part = raw.loc[last < stop].sort_values(["issued_at", "station"], ignore_index=True)
+    period = predictions.loc[predictions.issued_at.between(start, stop, inclusive="left")]
+    selected, audit = _select_complete(raw, part, _baseline_availability(period), name)
+    return selected.reset_index(drop=True), audit
+
+
 def select_samples(
     features: pd.DataFrame,
     predictions: pd.DataFrame,
@@ -69,28 +112,9 @@ def select_samples(
     kept, reports = [], []
     for name, part, start, stop in zip(SPLITS, parts, bounds, bounds[1:]):
         raw = period.loc[period.issued_at.between(start, stop, inclusive="left")]
-        audit = pd.DataFrame(index=pd.Index(STATIONS.keys(), name="station"))
-        audit["hours"] = raw.station.value_counts().reindex(audit.index, fill_value=0)
-        audit["cross_boundary"] = audit.hours - part.station.value_counts().reindex(
-            audit.index, fill_value=0
-        )
-        part = part.join(availability, on=KEYS, validate="one_to_one")
-        checks = {
-            "missing_inputs": part.ready.eq(True).fillna(False)
-            & np.isfinite(part[FEATURE_COLUMNS]).all(axis=1),
-            "missing_targets": np.isfinite(part[TARGETS]).all(axis=1),
-            "missing_persistence": part[PERSISTENCE].eq(True),
-            "missing_same_hour": part.same_hour.eq(True),
-        }
-        valid = pd.Series(True, index=part.index)
-        for reason, passed in checks.items():
-            removed = part.loc[valid & ~passed, "station"]
-            audit[reason] = removed.value_counts().reindex(audit.index, fill_value=0)
-            valid &= passed
-        selected = part.loc[valid, [*KEYS, *FEATURE_COLUMNS, *TARGETS]]
-        audit["kept"] = selected.station.value_counts().reindex(audit.index, fill_value=0)
-        reports.append(audit.reset_index().assign(split=name))
-        kept.append(selected.assign(split=name))
+        selected, audit = _select_complete(raw, part, availability, name)
+        kept.append(selected)
+        reports.append(audit)
     return pd.concat(kept, ignore_index=True), pd.concat(reports, ignore_index=True)
 
 

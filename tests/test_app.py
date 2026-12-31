@@ -304,7 +304,9 @@ def test_hour_without_forecast_shows_notice():
     assert any("giờ gần nhất có dự báo" in item.value.lower() for item in at.info)
 
 
-def test_missing_linear_shows_text():
+def test_missing_linear_shows_text(monkeypatch):
+    scores = data.metrics()
+    monkeypatch.setattr(data, "metrics", lambda: scores.loc[scores.model.ne("linear")])
     at = open_page("compare")
     table = at.dataframe[0].value
     text = table.loc[MODELS["linear"]].astype(str).str.cat(sep=" ")

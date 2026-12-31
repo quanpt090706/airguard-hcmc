@@ -9,6 +9,7 @@ HORIZONS = (1, 6, 24)  # Dự báo trước bao nhiêu giờ
 HISTORY_HOURS = 24  # Số giờ gần nhất dùng làm đầu vào
 # Đầu Train, Validation, Test và mốc kết thúc loại trừ, theo giờ TP.HCM.
 PERIODS = ("2021-02-23", "2021-05-07", "2021-06-01", "2021-07-28")
+TEMPORAL_PERIOD = ("2022-04-01", "2022-06-22")  # Kỳ đánh giá riêng, biên cuối loại trừ
 INTERVAL_LEVEL = 0.8  # Khoảng dao động chứa giá trị thật khoảng 80% số lần
 
 

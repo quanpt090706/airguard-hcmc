@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from airguard.config import HORIZONS, PERIODS, POLLUTANTS, STATIONS
+from airguard.config import HORIZONS, PERIODS, POLLUTANTS, STATIONS, TEMPORAL_PERIOD
 from airguard.data.clean import to_hourly_grid
 from airguard.data.load import TIMEZONE, load_healthyair
 from airguard.data.weather import FIELDS, download_open_meteo, merge_weather, read_open_meteo
@@ -49,7 +49,7 @@ def sample_counts(grid: pd.DataFrame) -> pd.DataFrame:
         "proposed": PERIODS,
         "later": ("2021-02-23", "2021-06-01", "2021-07-01", "2021-07-28"),
         "pilot": ("2021-02-23", "2021-06-01", "2021-07-01", "2021-07-16"),
-        "late_test": ("2021-02-23", "2022-01-01", "2022-04-01", "2022-06-22"),
+        "late_test": ("2021-02-23", "2022-01-01", *TEMPORAL_PERIOD),
     }
     last_target = grid.time + pd.Timedelta(hours=max(HORIZONS))
     counts = []

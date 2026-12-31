@@ -1,0 +1,7 @@
+station,hours,cross_boundary,missing_inputs,missing_targets,missing_persistence,missing_same_hour,kept,split
+1,1962,18,1944,0,0,0,0,temporal_test
+2,1962,18,480,102,0,0,1362,temporal_test
+3,1962,18,945,142,0,0,857,temporal_test
+4,1962,18,648,163,0,0,1133,temporal_test
+5,1962,18,1944,0,0,0,0,temporal_test
+6,1962,18,463,122,0,0,1359,temporal_test
