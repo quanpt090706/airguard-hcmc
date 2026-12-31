@@ -1,8 +1,8 @@
-"""Thử tay: đổi điều kiện giả định và xem dự báo của model thay đổi ra sao."""
+"""Thử tay: theo một dòng dữ liệu qua sáu chặng, và đổi điều kiện để xem dự báo phản ứng."""
 
 import pandas as pd
 from airguard.config import POLLUTANTS, STATIONS, UNIT
-from utils import charts, data, ui
+from utils import charts, data, journey_view, ui
 
 import streamlit as st
 
@@ -51,6 +51,19 @@ def reset() -> None:
         st.session_state[f"wi_{key}"] = value
 
 
+def go_to(step: int) -> None:
+    st.session_state["journey_step"] = step
+
+
+def open_fault_example() -> None:
+    """Chuyển tới một giờ có số đo nghi lỗi. Chạy trong callback vì phải đổi các bộ chọn."""
+    station, moment = data.fault_example()
+    st.session_state["station"] = station
+    st.session_state["day"] = moment.date()
+    st.session_state["hour"] = moment.hour
+    go_to(2)
+
+
 @st.dialog("Lưu kịch bản", icon=":material/bookmark_add:")
 def save_dialog(entry: dict) -> None:
     st.caption(entry["changed"] or "Chưa đổi điều kiện nào.")
@@ -72,10 +85,10 @@ def delete_scenario() -> None:
 with st.sidebar:
     st.markdown("**Chọn dữ liệu**")
     station = ui.station_picker()
-    times = data.issue_times(station)
-    moment = ui.moment_picker(station)
+    now = ui.moment_picker(station)
     horizon = ui.horizon_picker()
-now = min(max(moment, times[0]), times[-1])
+if ui.forecast_notice(station, now):
+    st.stop()
 
 base = actual_values(station, now)
 context = (station, now)
@@ -99,34 +112,47 @@ with st.sidebar:
             persist_state="session",
         )
     st.button("Đặt lại", icon=":material/restart_alt:", on_click=reset)
-    st.caption("Mỗi thanh bắt đầu ở số đo thật lúc đó.")
+    st.caption("Mỗi thanh bắt đầu ở số đo thật lúc đó. Kéo thanh làm đổi chặng 3 đến 6; chặng 1 và 2 là số đo thật nên giữ nguyên.")
 
 ui.page_header(
     "Thử tay",
-    f"Kéo thanh trượt để xem dự báo thay đổi thế nào · {STATIONS[station].label}, {now:%d/%m/%Y %H:%M}",
+    f"Theo một dòng dữ liệu từ số đo đến dự báo · {STATIONS[station].label}, {now:%d/%m/%Y %H:%M}, mốc {horizon} giờ",
     ":material/tune:",
 )
 
 history = data.history(station, now)
 # Chỉ gửi điều kiện đã đổi, phần còn lại model dùng số thật.
 changed = {k: st.session_state[f"wi_{k}"] for k in base if abs(st.session_state[f"wi_{k}"] - base[k]) > 1e-9}
-result = data.what_if(station, now, horizon, changed).set_index("pollutant").loc[list(POLLUTANTS)]
-result = result.reset_index()
+journey = data.journey(station, now, horizon, changed)
+result = journey["final"]
+
+step = st.session_state.get("journey_step", 1)
+with st.container(horizontal=True, vertical_alignment="center"):
+    st.button("Lùi", icon=":material/arrow_back:", disabled=step == 1, on_click=go_to, args=(step - 1,))
+    st.segmented_control(
+        "Chặng",
+        list(journey_view.STEP_NAMES),
+        default=1,
+        format_func=lambda n: f"{n}. {journey_view.STEP_NAMES[n]}",
+        required=True,
+        key="journey_step",
+        persist_state="session",
+        label_visibility="collapsed",
+    )
+    st.button(
+        "Bước tiếp", icon=":material/arrow_forward:", type="primary", disabled=step == 6, on_click=go_to, args=(step + 1,)
+    )
+    if step == 2 and data.fault_example():
+        st.button("Xem ví dụ có lỗi cảm biến", icon=":material/sensors_off:", on_click=open_fault_example)
 
 if history["anomaly"].iloc[-1] == "pm25":
     st.warning("Số đo PM2.5 giờ này cao bất thường, cần kiểm tra.", icon=":material/warning:")
 for text in unusual(station, {k: st.session_state[f"wi_{k}"] for k in base}):
     st.warning(text, icon=":material/report:")
 
-with st.container(horizontal=True):
-    for _, row in result.iterrows():
-        ui.pollutant_metric(
-            row["pollutant"],
-            row["value"],
-            ui.signed(row["value"] - row["base"], 1),
-            "so với dự báo gốc",
-            history[row["pollutant"]],
-        )
+journey_view.show_step(step, journey, is_changed=bool(changed))
+if step < 6:
+    st.stop()
 
 chart_col, note_col = st.columns([5, 3])
 with chart_col.container(border=True, height="stretch"):

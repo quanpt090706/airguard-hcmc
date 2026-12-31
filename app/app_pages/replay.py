@@ -10,8 +10,8 @@ from utils import charts, data, ui
 import streamlit as st
 
 CHART_HEIGHT = 380
-DEFAULT_START = pd.Timestamp("2022-05-10").date()
-DEFAULT_POSITION = pd.Timestamp("2022-05-12 16:00")
+DEFAULT_START = pd.Timestamp("2021-06-08").date()
+DEFAULT_POSITION = ui.DEFAULT_MOMENT
 HOUR = pd.Timedelta(hours=1)
 
 
@@ -131,12 +131,11 @@ def replay_view(station: int, start: pd.Timestamp, end: pd.Timestamp, horizon: i
 with st.sidebar:
     st.markdown("**Phát lại**")
     station = ui.station_picker()
-    times = data.issue_times(station)
     start_day = st.date_input(
         "Từ ngày",
         DEFAULT_START,
-        min_value=times[0].date(),
-        max_value=times[-1].date(),
+        min_value=data.FIRST_ISSUE.date(),
+        max_value=data.LAST_ISSUE.date(),
         format="DD/MM/YYYY",
         key="replay_start",
         persist_state="session",
@@ -158,8 +157,8 @@ ui.page_header(
     ":material/history:",
 )
 
-start = max(pd.Timestamp(start_day), times[0])
-end = times[-1]
+start = max(pd.Timestamp(start_day), data.FIRST_ISSUE)
+end = data.LAST_ISSUE
 current = pd.Timestamp(st.session_state.get("replay_time", DEFAULT_POSITION))
 st.session_state["replay_time"] = min(max(current, start), end).to_pydatetime()
 

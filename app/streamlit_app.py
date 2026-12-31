@@ -7,8 +7,22 @@ Giao diện dựa trên ``forecasting-app`` trong github.com/streamlit/demos.
 from pathlib import Path
 
 import streamlit as st
+from utils import data
 
 st.set_page_config(page_title="AirGuard HCMC", page_icon=":material/air:", layout="wide")
+
+missing = data.missing_files()
+if missing:
+    steps = [
+        "airguard.data.prepare --download", "airguard.data.quality", "airguard.features.build",
+        "airguard.models.baselines", "airguard.features.split", "airguard.models.train_trees",
+        "airguard.models.train_regression", "airguard.evaluation.run",
+    ]
+    st.error("Chưa có đủ file kết quả. Chạy lần lượt các lệnh dưới đây tại thư mục gốc.", icon=":material/folder_off:")
+    st.code("\n".join(f"python -m {step}" for step in steps), language="bash")
+    with st.expander(f"{len(missing)} file còn thiếu"):
+        st.markdown("\n".join(f"- `{name}`" for name in missing))
+    st.stop()
 
 STATIC = Path(__file__).parent / "static"
 variant = "dark" if st.context.theme.type == "dark" else "light"

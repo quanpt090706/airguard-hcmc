@@ -16,9 +16,12 @@ sys.path.insert(0, str(APP))
 from utils import data, ui  # noqa: E402
 
 PAGES = ["forecast", "replay", "what_if", "compare"]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def open_page(page: str = "forecast") -> AppTest:
+    if data.missing_files():
+        pytest.skip("Thiếu dữ liệu hoặc model đã tạo cho dashboard")
     at = AppTest.from_file(str(APP / "streamlit_app.py"), default_timeout=60).run()
     if page != "forecast":
         at = at.switch_page(f"app_pages/{page}.py").run()
@@ -38,10 +41,19 @@ def test_page_opens(page):
     assert not open_page(page).exception
 
 
+@pytest.mark.parametrize("page", PAGES)
+@pytest.mark.parametrize("station", range(1, 7))
+def test_every_station_opens_on_every_page(page, station):
+    at = open_page(page)
+    key = "compare_station" if page == "compare" else "station"
+    at.sidebar.selectbox(key=key).select(station).run()
+    assert not at.exception
+
+
 def test_station_and_horizon_change_forecast():
     at = open_page()
     first = metric_values(at)
-    at.sidebar.selectbox(key="station").select(1).run()
+    at.sidebar.selectbox(key="station").select(6).run()
     assert metric_values(at) != first
     second = metric_values(at)
     at.sidebar.segmented_control(key="horizon").set_value(24).run()
@@ -62,9 +74,9 @@ def position(at: AppTest) -> pd.Timestamp:
 
 def test_replay_moves_one_hour_and_clamps():
     at = open_page("replay")
-    start = pd.Timestamp("2022-05-10")
-    end = data.issue_times(4)[-1]
-    assert position(at) == pd.Timestamp("2022-05-12 16:00")
+    start = pd.Timestamp("2021-06-08")
+    end = data.LAST_ISSUE
+    assert position(at) == ui.DEFAULT_MOMENT
     before = position(at)
     at = click(at, "Tiến 1 giờ")
     assert position(at) - before == pd.Timedelta(hours=1)
@@ -86,7 +98,7 @@ def test_replay_play_ticks_once_and_stops_at_end():
     at.sidebar.segmented_control(key="horizon").set_value(6).run()  # Rerun thường không tiến
     assert position(at) - before == pd.Timedelta(hours=1)
 
-    end = data.issue_times(4)[-1]
+    end = data.LAST_ISSUE
     at.session_state["replay_time"] = (end - pd.Timedelta(hours=1)).to_pydatetime()
     at.session_state["replay_clock"] = float("-inf")
     at.run()
@@ -96,40 +108,51 @@ def test_replay_play_ticks_once_and_stops_at_end():
 
 def test_replay_start_day_resets_position_and_error_table():
     at = open_page("replay")
-    at.sidebar.date_input(key="replay_start").set_value(date(2022, 5, 12)).run()
-    assert position(at) == pd.Timestamp("2022-05-12 00:00")
-    at.sidebar.segmented_control(key="horizon").set_value(1).run()
+    start = pd.Timestamp("2021-06-03 00:00")
+    at.sidebar.date_input(key="replay_start").set_value(start.date()).run()
+    assert position(at) == start
+    at.sidebar.segmented_control(key="horizon").set_value(6).run()
     assert not at.dataframe  # Chưa có dự báo nào biết kết quả
 
-    # Lúc 02:00 chỉ dự báo phát lúc 00:00 (đích 01:00) chấm được cho PM2.5,
-    # vì giờ đích 02:00 của dự báo lúc 01:00 là số đo lỗi.
-    at.slider(key="replay_time").set_value(datetime(2022, 5, 12, 2)).run()
-    forecast = data.forecasts(4)
+    # Lúc 08:00 chỉ dự báo phát lúc 01:00 và 02:00 được chấm. Dự báo lúc 00:00 không
+    # có trong Test vì số đo PM2.5 ở giờ đích 06:00 bị nghi lỗi cảm biến.
+    at.slider(key="replay_time").set_value(datetime(2021, 6, 3, 8)).run()
     obs = data.observations(4).set_index("time")
+    assert obs["anomaly"][start + pd.Timedelta(hours=6)] == "pm25"
+    assert data.forecast_at(4, start).empty
     table = at.dataframe[0].value
+    issued = [start + pd.Timedelta(hours=1), start + pd.Timedelta(hours=2)]
     for pollutant, name in POLLUTANTS.items():
-        rows = forecast[(forecast["horizon"] == 1) & (forecast["pollutant"] == pollutant)]
-        rows = rows.set_index("issued_at").loc[[pd.Timestamp("2022-05-12 00:00"), pd.Timestamp("2022-05-12 01:00")]]
-        truth = obs[pollutant].reindex(rows.index + pd.Timedelta(hours=1)).to_numpy()
-        if pollutant == "pm25":
-            rows, truth = rows.iloc[:1], truth[:1]
+        rows = data.forecasts(4)
+        rows = rows[(rows["horizon"] == 6) & (rows["pollutant"] == pollutant)]
+        rows = rows[rows["issued_at"].isin(issued)]
+        truth = obs[pollutant].reindex(rows["issued_at"] + pd.Timedelta(hours=6)).to_numpy()
         expected = np.abs(rows["value"].to_numpy() - truth).mean()
+        assert len(rows) == len(issued)
         assert table.loc[name, "Model"] == ui.number(expected, 1)
 
 
 def test_what_if_untouched_changes_move_and_reset():
     at = open_page("what_if")
-    base = metric_values(at)
-    assert all(m.delta.strip("+−0,. ") == "" for m in at.metric)  # Chưa đổi thì không đổi
+    at.session_state["journey_step"] = 6
+    at.run()
+
+    def deltas() -> list[str]:
+        return [m.delta for m in at.metric]
+
+    base = deltas()
+    assert all(d.strip("+−0,. ") == "" for d in base)  # Chưa đổi thì không đổi
     wind = at.sidebar.slider(key="wi_wind_speed")
     wind.set_value(min(wind.value + 3, 12.0)).run()
-    assert metric_values(at) != base
+    assert deltas() != base
     click(at, "Đặt lại")
-    assert metric_values(at) == base
+    assert deltas() == base
 
 
 def test_what_if_save_scenario():
     at = open_page("what_if")
+    at.session_state["journey_step"] = 6
+    at.run()
     wind = at.sidebar.slider(key="wi_wind_speed")
     wind.set_value(min(wind.value + 3, 12.0)).run()
     click(at, "Lưu kịch bản")
@@ -153,11 +176,13 @@ def test_compare_models_and_r2():
 
 
 def test_data_tables():
+    if data.missing_files():
+        pytest.skip("Thiếu dữ liệu hoặc model đã tạo cho dashboard")
     for table, columns in [
         (data.observations(4), data.OBSERVATION_COLUMNS),
         (data.forecasts(4), data.FORECAST_COLUMNS),
         (data.metrics(), data.METRIC_COLUMNS),
-        (data.what_if(4, pd.Timestamp("2022-05-12 16:00"), 1, {}), data.WHAT_IF_COLUMNS),
+        (data.what_if(4, ui.DEFAULT_MOMENT, 1, {}), data.WHAT_IF_COLUMNS),
     ]:
         assert list(table.columns) == columns
     forecast = data.forecasts(4)
@@ -167,6 +192,8 @@ def test_data_tables():
 
 
 def test_summary_follows_horizon() -> None:
+    if data.missing_files():
+        pytest.skip("Thiếu dữ liệu hoặc model đã tạo cho dashboard")
     at = AppTest.from_file(str(Path(__file__).parents[1] / "app" / "streamlit_app.py"), default_timeout=30).run()
     at.segmented_control(key="horizon").set_value(24).run()
     assert not at.exception
@@ -180,34 +207,36 @@ def test_number_rounds_half_up() -> None:
     assert ui.number(-0.04, 1) == "0,0"
 
 
-def test_mock_model_beats_persistence() -> None:
-    """Số minh họa không được cho thấy model thua cách giữ số hiện tại."""
-    for station in range(1, 7):
-        forecast = data.forecasts(station)
-        obs = data.observations(station).set_index("time")
-        for (horizon, pollutant), rows in forecast.groupby(["horizon", "pollutant"]):
-            target = rows["issued_at"] + pd.Timedelta(hours=horizon)
-            truth = obs[pollutant].reindex(target).to_numpy()
-            keep = obs["anomaly"].reindex(target).to_numpy() != pollutant
-            model = np.abs(rows["value"].to_numpy() - truth)[keep].mean()
-            persistence = np.abs(rows["baseline"].to_numpy() - truth)[keep].mean()
-            assert model < persistence, (station, horizon, pollutant)
+def test_blend_beats_persistence_overall() -> None:
+    """RF kết hợp có MAE thấp hơn persistence ở cả chín cặp gộp trạm."""
+    if not (ROOT / "reports" / "metrics.csv").is_file():
+        pytest.skip("Thiếu reports/metrics.csv")
+    scores = data.metrics()
+    all_stations = scores[scores.station.eq(0)].pivot_table(
+        index=["horizon", "pollutant"], columns="model", values="mae"
+    )
+    assert (all_stations["rf_blend"] < all_stations["persistence"]).sum() == 9
 
 
 def test_anomaly_needs_next_hour() -> None:
     """Đúng giờ tăng vọt chỉ là "cần kiểm tra"; có giờ sau mới kết luận nghi lỗi."""
-    spike = pd.Timestamp("2022-05-12 02:00")
+    if not (ROOT / "data" / "processed" / "observations.parquet").is_file():
+        pytest.skip("Thiếu observations.parquet")
+    spike = pd.Timestamp("2021-06-03 06:00")
     at_spike = ui.anomalies(data.history(4, spike))
     after = ui.anomalies(data.history(4, spike + pd.Timedelta(hours=1)))
+    assert at_spike[0]["value"] == pytest.approx(79.7, abs=0.05)
     assert [a["confirmed"] for a in at_spike] == [False]
     assert [a["confirmed"] for a in after] == [True]
     assert "Cần số đo giờ sau" in ui.anomaly_text(at_spike[0])[1]
 
 
 def test_forecast_chart_draws_band_only_at_horizons() -> None:
+    if not (ROOT / "reports" / "predictions.parquet").is_file():
+        pytest.skip("Thiếu reports/predictions.parquet")
     from utils import charts
 
-    now = pd.Timestamp("2022-05-12 16:00")
+    now = ui.DEFAULT_MOMENT
     option = charts.forecast_chart(data.history(4, now), data.forecast_at(4, now), "pm25", selected=1)
     bands = [s for s in option["series"] if s["name"] == ui.BAND]
     assert len(bands) == len(HORIZONS)
@@ -218,9 +247,88 @@ def test_forecast_chart_draws_band_only_at_horizons() -> None:
 
 def test_what_if_warns_on_unusual_conditions() -> None:
     at = open_page("what_if")
+    at.session_state["journey_step"] = 6
+    at.run()
     assert not at.warning
     at.sidebar.slider(key="wi_rain").set_value(30.0).run()
     at.sidebar.slider(key="wi_humidity").set_value(30.0).run()
     texts = [w.value for w in at.warning]
     assert any("tổ hợp hiếm gặp" in t for t in texts)
     assert any("ngoài khoảng" in t for t in texts)
+
+
+def test_journey_walks_six_steps():
+    at = open_page("what_if")
+    assert at.session_state["journey_step"] == 1
+    for step in range(2, 7):
+        at = click(at, "Bước tiếp")
+        assert at.session_state["journey_step"] == step
+        assert not at.exception
+    assert next(button for button in at.button if button.label == "Bước tiếp").disabled
+    assert not next(button for button in at.button if button.label == "Lùi").disabled
+
+
+def test_slider_changes_steps_3_to_6_only():
+    at = open_page("what_if")
+
+    def screen(step: int) -> list[str]:
+        at.session_state["journey_step"] = step
+        at.run()
+        assert not at.exception
+        return [table.value.to_string() for table in at.dataframe] + [m.delta for m in at.metric]
+
+    before = {step: screen(step) for step in range(1, 7)}
+    wind = at.sidebar.slider(key="wi_wind_speed")
+    wind.set_value(min(wind.value + 3, 12.0)).run()
+    after = {step: screen(step) for step in range(1, 7)}
+    assert [step for step in range(1, 7) if before[step] != after[step]] == [3, 4, 5, 6]
+
+
+def test_fault_example_opens_step_2():
+    at = open_page("what_if")
+    at.session_state["journey_step"] = 2
+    at = click(at.run(), "Xem ví dụ có lỗi cảm biến")
+    station, moment = data.fault_example()
+    assert not at.exception
+    assert at.session_state["journey_step"] == 2
+    assert (at.session_state["station"], at.session_state["day"], at.session_state["hour"]) == (
+        station, moment.date(), moment.hour,
+    )
+    assert any("62,5 → 21,4" in m.value for m in at.markdown)
+
+
+def test_hour_without_forecast_shows_notice():
+    at = open_page()
+    at.sidebar.date_input(key="day").set_value(date(2021, 6, 13)).run()
+    at.sidebar.slider(key="hour").set_value(5).run()
+    assert any("giờ gần nhất có dự báo" in item.value.lower() for item in at.info)
+
+
+def test_missing_linear_shows_text():
+    at = open_page("compare")
+    table = at.dataframe[0].value
+    text = table.loc[MODELS["linear"]].astype(str).str.cat(sep=" ")
+    assert "chưa có" in text
+    assert "NaN" not in table.astype(str).to_string()
+
+
+def test_missing_files_show_command(monkeypatch):
+    monkeypatch.setattr(data, "missing_files", lambda: ["models/ridge_1h.joblib"])
+    at = AppTest.from_file(str(APP / "streamlit_app.py"), default_timeout=30).run()
+    assert not at.exception
+    assert any("python -m airguard.evaluation.run" in item.value for item in at.code)
+    assert any("models/ridge_1h.joblib" in item.value for item in at.markdown)
+
+
+def test_chart_breaks_line_at_missing_hour():
+    from utils import charts
+
+    assert charts.chart_value(float("nan")) is None
+    assert charts.chart_value(12.34) == 12.3
+
+
+def test_replay_hour_without_forecast_still_shows_observations():
+    at = open_page("replay")
+    at.slider(key="replay_time").set_value(datetime(2021, 6, 13, 5)).run()
+    assert not at.exception
+    assert position(at) == pd.Timestamp("2021-06-13 05:00")
