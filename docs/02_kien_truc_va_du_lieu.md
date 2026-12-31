@@ -1,6 +1,6 @@
 # 2. Kiến trúc và dữ liệu
 
-Tài liệu này mô tả luồng xử lý, các quy ước đã chốt và file trao đổi giữa các bước. Đã có bước xử lý dữ liệu trong `src/airguard/data/` và tạo đặc trưng, nhãn, chia tập trong `src/airguard/features/`. Các mục có nhãn _Cần cập nhật_ sẽ được bổ sung khi hoàn thành từng phần.
+Tài liệu này mô tả luồng xử lý, các quy ước đã chốt và file trao đổi giữa các bước. Đã có bước xử lý dữ liệu trong `src/airguard/data/` và tạo đặc trưng, nhãn, chia tập trong `src/airguard/features/`.
 
 ## 2.1 Luồng xử lý
 
@@ -96,7 +96,7 @@ Sau khi có cả `features.parquet` và `baselines.parquet`, chạy `python -m a
 
 ## 2.3 Model
 
-Phần cây và Random Forest đã có thí nghiệm tái tạo được. Linear Regression, Ridge, Lasso và SVR còn chờ các thành viên phụ trách hoàn thiện.
+Phần cây, Random Forest, Ridge, Lasso và SVR đã có thí nghiệm tái tạo được. Linear Regression còn chờ thành viên 1.
 
 **Đã chốt:**
 - Model chính là **Random Forest đa nhiệm**: mỗi mốc 1, 6, 24 giờ có một model dự báo cùng lúc ba chất.
@@ -126,7 +126,7 @@ Sau khi tạo `samples.parquet` và `metadata.json` theo [quy ước chia tập]
 - [tree_blend_uncertainty.csv](../reports/tree_blend_uncertainty.csv) ghi mức giảm MAE so với Persistence trên Test và khoảng 95% thực nghiệm bằng 2.000 lần lấy mẫu lại theo **ngày** (43 ngày có mẫu, seed 42). Ghép cặp dự báo theo trạm–giờ trước khi lấy mẫu lại. Đây là phép kiểm tra độ nhạy mô tả, không thay thế một tập Test tương lai độc lập.
 - `models/` chứa 15 file Joblib và `tree_manifest.json` (tham số, trọng số kết hợp, phiên bản scikit-learn, số mẫu, thứ tự cột). Thư mục này bị Git bỏ qua và cần tạo lại ở máy chạy app. `data/processed/tree_predictions.parquet` chứa dự báo Validation và Test của ba loại cây, phương án kết hợp và hai baseline trên đúng tập mẫu chung; file cũng không đưa lên Git.
 - [Lượt thử tham số](../reports/tree_tuning.csv), [mức quan trọng của đặc trưng](../reports/tree_feature_importance.csv), [độ rộng khoảng](../reports/tree_intervals.csv) và [chỉ số theo tập/trạm](../reports/tree_metrics.csv) là đầu ra có thể kiểm tra. Feature importance là mức giảm độ hỗn tạp khi chia cây; các đặc trưng trễ và trung bình có tương quan nên không được diễn giải như tác động nhân quả.
-- Hàm `what_if_at` cho RF đa nhiệm và `what_if_blend_at` cho phương án kết hợp trả đúng các cột `pollutant, base, value` cho `app/utils/data.py`. Khi đổi giá trị hiện tại một lượng Δ, ba trung bình 3/6/24 giờ của biến đó đổi Δ/3, Δ/6, Δ/24; các giá trị trễ giữ nguyên. Với `rf_blend`, nhánh Persistence của PM2.5 cũng đổi theo số hiện tại. Trang app vẫn cần thành viên 3 kết nối hàm tương ứng với nguồn dự báo thật.
+- Hàm `what_if_at` cho RF đa nhiệm và `what_if_blend_at` cho phương án kết hợp trả đúng các cột `pollutant, base, value` cho `app/utils/data.py`. Khi đổi giá trị hiện tại một lượng Δ, ba trung bình 3/6/24 giờ của biến đó đổi Δ/3, Δ/6, Δ/24; các giá trị trễ giữ nguyên. Với `rf_blend`, nhánh Persistence của PM2.5 cũng đổi theo số hiện tại. Trang Thử tay tính từng chặng trong `src/airguard/journey.py`; test kiểm tra kết quả bằng `what_if_blend_at`.
 
 **Kết quả Test của mô hình cây:** [bảng chi tiết MAE/RMSE/R² và số mẫu theo trạm](../reports/tree_metrics.csv) dùng cùng 3.609 mẫu Test cho mọi model. RF đa nhiệm thuần giảm MAE so với Persistence ở 4/9 cặp mốc–chất; RF kết hợp giảm MAE ở 9/9 cặp khi gộp trạm, nhưng chỉ 48/54 cặp nếu xét riêng từng trạm (trạm 1: 6/9 với 93 mẫu). RF đa nhiệm thuần không thắng RF đơn nhiệm ở phần lớn cặp, vì vậy không được dùng chỉ số của `rf_blend` để tuyên bố lợi thế học đa nhiệm. Test đã được xem trong quá trình phát triển trước khi đổi mốc Train nên các chỉ số sau đây là **kết quả thực nghiệm**, chưa phải phép đánh giá mù độc lập; muốn kết luận tổng quát hóa mạnh hơn cần thêm dữ liệu tương lai chưa dùng để thiết kế.
 
@@ -144,18 +144,81 @@ Sau khi tạo `samples.parquet` và `metadata.json` theo [quy ước chia tập]
 
 MAE và RMSE có đơn vị µg/m³; R² không có đơn vị. Số làm tròn từ file CSV, chạy với scikit-learn 1.10.0 (phiên bản lưu trong manifest). Baseline số cùng giờ ngày gần nhất còn thấp hơn RF chung ở cả ba chất tại mốc 6 giờ. R² của `rf_blend` ở PM2.5 sau 6 và 24 giờ vẫn âm dù MAE thấp hơn Persistence, nên cần trình bày cả ba chỉ số. [Khoảng lấy mẫu lại theo ngày](../reports/tree_blend_uncertainty.csv) cho mức giảm MAE của PM2.5 sau 24 giờ là 0,204 µg/m³, với cận dưới 95% thực nghiệm chỉ 0,002; kết quả này rất mong manh và phép lấy mẫu lại không sửa được việc Test đã được xem. Độ phủ Test của khoảng 80% là 82,1–92,2% với `rf_blend` và 77,2–89,3% với RF chung; mức phủ cao hơn 80% có thể đồng nghĩa khoảng quá rộng. Tại 1 giờ, phép giữ số hiện tại rất mạnh do chuỗi thay đổi chậm; RF có xu hướng làm phẳng dao động. Phân bố các tập khác nhau có thể làm mô hình suy giảm ở mốc 24 giờ; đây là giả thuyết cần kiểm tra thêm, không phải kết luận đã chứng minh.
 
-**Cần bổ sung cho Linear Regression, Ridge, Lasso và SVR:** tham số đã thử và chọn, thời gian huấn luyện và kết quả đánh giá.
+### Ridge, Lasso và SVR · Thành viên 3
+
+Chạy `python -m airguard.models.train_regression` (khoảng một phút). Mã ở `src/airguard/models/linear.py` và `train_regression.py`.
+
+- Cả ba học trên đúng 4.517 dòng Train với X và Y đã chuẩn hóa. Ridge và Lasso có một model cho cả ba chất ở mỗi mốc. SVR của scikit-learn chỉ dự báo một số nên mỗi chất có một model riêng.
+- Tham số chọn bằng MAE chuẩn hóa trên **1.151 mẫu đầu Validation**, cùng phần mà Random Forest dùng. Model chỉ học từ Train, không học thêm Validation. Mọi lượt thử ở [regression_tuning.csv](../reports/regression_tuning.csv).
+- Dự báo được đổi về µg/m³ rồi chặn dưới tại 0. File `data/processed/regression_predictions.parquet` chứa Validation và Test.
+
+| Model | Đã thử | 1 giờ | 6 giờ | 24 giờ |
+| --- | --- | --- | --- | --- |
+| Ridge | `alpha` 0,1 đến 10.000 | 10 | 100 | 1.000 |
+| Lasso | `alpha` 0,001 đến 0,3 | 0,003 | 0,003 | 0,03 |
+| SVR (RBF) · PM2.5 | `C` 0,1, 1, 10; `epsilon` 0,05, 0,1, 0,2 | C 1, ε 0,05 | C 0,1, ε 0,05 | C 0,1, ε 0,05 |
+| SVR (RBF) · NO₂ | như trên | C 1, ε 0,05 | C 1, ε 0,1 | C 0,1, ε 0,1 |
+| SVR (RBF) · O₃ | như trên | C 1, ε 0,1 | C 0,1, ε 0,2 | C 0,1, ε 0,05 |
+
+Mốc càng xa, tham số được chọn càng nghiêng về model đơn giản hơn (`alpha` lớn, `C` nhỏ). `C` = 0,1 nằm ở biên danh sách; thử thêm 0,01 và 0,03 trên Validation chỉ giảm khoảng 1% ở PM2.5 mốc 24 giờ và không tốt hơn ở hầu hết trường hợp khác nên giữ nguyên.
 
 ## 2.4 Đánh giá
-
-_Cần cập nhật · Thành viên 3_
 
 **Đã chốt:**
 - Mọi model được chấm trên **cùng mẫu Test**, theo từng chất và từng mốc, bằng **MAE, RMSE và R²**.
 - **Khoảng dao động 80%** tính từ sai số trên Validation, rồi kiểm tra trên Test xem giá trị thật nằm trong khoảng bao nhiêu phần trăm. Mức 80% khai báo ở `INTERVAL_LEVEL` trong `src/airguard/config.py`, dashboard và phần đánh giá cùng dùng con số này.
 - Model chính phải có sai số thấp hơn cách **giữ số hiện tại**. Nếu không, phải ghi rõ và giải thích.
 
-**Phần cần điền:** bảng kết quả theo chất và mốc, mức học chung tốt hơn học riêng, phân tích sai số theo trạm và giờ trong ngày.
+Chạy `python -m airguard.evaluation.run`. Lệnh ghép file dự báo của các thành viên, **dừng nếu có model thiếu, thừa hoặc trùng mẫu, hay lệch số thật**, rồi mới chấm. Kết quả đầy đủ theo trạm ở [metrics.csv](../reports/metrics.csv).
+
+**MAE trên 3.609 mẫu Test, gộp sáu trạm (µg/m³, số đậm là thấp nhất cột):**
+
+| Model | PM2.5 1h | PM2.5 6h | PM2.5 24h | NO₂ 1h | NO₂ 6h | NO₂ 24h | O₃ 1h | O₃ 6h | O₃ 24h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Random Forest chung | 3,69 | 7,11 | 7,82 | 10,31 | 15,08 | 13,85 | 11,18 | 18,80 | 17,87 |
+| Random Forest riêng | 3,08 | 6,00 | 7,86 | 8,98 | 14,22 | 14,22 | 10,34 | 18,49 | 17,79 |
+| RF kết hợp baseline | **3,05** | 6,14 | 6,00 | 8,84 | **13,47** | **13,62** | **10,12** | **16,23** | 16,38 |
+| Cây quyết định | 3,92 | 7,47 | 8,13 | 12,76 | 17,56 | 15,58 | 13,31 | 22,57 | 20,84 |
+| SVR | 3,80 | **5,76** | **5,53** | 11,68 | 16,76 | 14,76 | 13,43 | 18,29 | 17,16 |
+| Ridge | 3,24 | 6,88 | 6,55 | 8,77 | 15,88 | **13,62** | 10,40 | 18,20 | 16,63 |
+| Lasso | 3,11 | 6,90 | 6,20 | **8,72** | 15,69 | 13,64 | 10,36 | 17,53 | **16,21** |
+| Số cùng giờ ngày gần nhất | 6,46 | 6,22 | 6,21 | 14,98 | 14,60 | 14,56 | 17,85 | 17,30 | 17,72 |
+| Giữ số hiện tại | 3,08 | 6,88 | 6,21 | 9,94 | 32,05 | 14,56 | 11,45 | 28,89 | 17,72 |
+
+- **Không có model nào thắng mọi nơi.** SVR tốt nhất với PM2.5 ở 6 và 24 giờ, Lasso tốt nhất với NO₂ 1 giờ và O₃ 24 giờ, RF kết hợp hòa hoặc dẫn ở các ô còn lại.
+- Dashboard vẫn dùng RF kết hợp ở mọi mốc. Đổi model theo bảng này là **chọn model bằng Test**, khi đó số Test không còn công bằng.
+- Với PM2.5 ở mốc 6 và 24 giờ, R² của mọi model gần 0 hoặc âm: chưa model nào đoán tốt hơn rõ rệt so với việc lấy trung bình của Test.
+
+**Học chung hay học riêng?** Mức giảm RMSE của một Random Forest chung so với ba Random Forest riêng, số dương là học chung tốt hơn:
+
+| Mốc | PM2.5 | NO₂ | O₃ |
+| --- | ---: | ---: | ---: |
+| 1 giờ | −5,0% | −12,3% | −6,7% |
+| 6 giờ | −7,2% | −4,7% | −1,7% |
+| 24 giờ | 1,6% | 3,2% | −3,2% |
+
+Học chung chỉ có lợi ở mốc 24 giờ với PM2.5 và NO₂, và mức lợi nhỏ. Kết quả này chưa ủng hộ giả thuyết học chung giúp giảm sai số nói chung.
+
+**Khoảng 80%.** Nửa độ rộng là phân vị sai số trên 1.384 mẫu cuối Validation. Trên Test, khoảng của RF kết hợp chứa số thật trong 82,1–92,2% trường hợp. Cao hơn 80% nghĩa là khoảng hơi rộng.
+
+**Sai số theo trạm** (MAE của RF kết hợp):
+
+| Trạm | Mẫu Test | PM2.5 1h | NO₂ 1h | O₃ 1h | PM2.5 24h | NO₂ 24h | O₃ 24h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 93 | 3,9 | 16,1 | 18,0 | 8,3 | 28,3 | 31,4 |
+| 2 | 739 | 2,4 | 7,9 | 11,5 | 4,6 | 12,5 | 19,6 |
+| 3 | 667 | 4,7 | 7,8 | 9,8 | 8,3 | 13,1 | 15,7 |
+| 4 | 829 | 3,7 | 8,0 | 9,4 | 7,8 | 14,2 | 15,6 |
+| 5 | 530 | 2,2 | 11,2 | 12,2 | 4,4 | 11,4 | 17,1 |
+| 6 | 751 | 1,9 | 9,1 | 7,5 | 4,3 | 14,4 | 12,3 |
+
+Trạm 1 khó nhất với NO₂ và O₃ nhưng chỉ có 93 mẫu, nên cần nêu số mẫu khi trình bày.
+
+**Sai số theo giờ trong ngày** ([error_by_hour.csv](../reports/error_by_hour.csv)): NO₂ và O₃ sai nhiều nhất khi giờ đích là 15–16 giờ và ít nhất vào 4–6 giờ sáng, ở cả ba mốc. Ví dụ O₃ mốc 1 giờ là 18,6 lúc 15 giờ và 4,5 lúc 5 giờ. PM2.5 không có giờ khó cố định: 7 giờ ở mốc 1 giờ, 12 giờ ở mốc 6 giờ, 3 giờ ở mốc 24 giờ.
+
+### Thành viên 1 nộp Linear Regression
+
+Lưu `data/processed/linear_predictions.parquet` với các cột `station`, `issued_at`, `horizon`, `pollutant`, `split`, `model`, `y_true`, `y_pred`. Cột `model` ghi `linear`, đủ mọi mẫu Validation và Test, đơn vị µg/m³. Sau đó chạy lại `python -m airguard.evaluation.run`; trang So sánh model tự hiện kết quả thay chữ "chưa có", không cần sửa code.
 
 ## 2.5 File trao đổi giữa các bước
 
@@ -169,20 +232,28 @@ _Cần cập nhật · Thành viên 3_
 - `anomaly` là khóa của chất bị nghi lỗi cảm biến, chuỗi rỗng nếu bình thường.
 - `predictions.parquet` chỉ chứa các giờ phát hành thuộc **tập Test**, vì dashboard cho chọn ngày theo file này.
 - `low`, `high` là hai cận của khoảng 80%. `baseline` là dự báo của cách giữ số hiện tại.
-- `coverage` chỉ có ở model chính.
-- Trang Thử tay không đọc bảng có sẵn: `what_if` gọi thẳng model đã lưu trong `models/`.
+- `coverage` là tỉ lệ từ 0 đến 1, có ở mọi model.
+- `predictions.parquet` chỉ chứa phương án `rf_blend`, là model mà trang Dự báo và Phát lại dùng.
+- `reports/intervals.csv` lưu nửa độ rộng khoảng của từng model, mốc và chất; `reports/error_by_hour.csv` lưu MAE của `rf_blend` theo giờ đích.
+- Trang Thử tay gọi thẳng model đã lưu trong `models/` qua `src/airguard/journey.py`.
 - Tên cột lấy từ `app/utils/data.py`. Nếu đổi tên, phải sửa cả file đó.
 
-## 2.6 Gắn kết quả thật vào dashboard
+## 2.6 Tạo kết quả cho dashboard
 
-Không cần sửa các trang trong `app/app_pages/`:
+Dashboard đọc file kết quả nên phải chạy các lệnh sau một lần, đúng thứ tự, từ thư mục gốc:
 
-1. Mở `app/utils/data.py`.
-2. Trong 4 hàm `observations`, `forecasts`, `metrics`, `what_if`, thay phần `mock.*` bằng code đọc file tương ứng ở mục 2.5. Riêng `what_if` nạp model từ `models/`. Giữ nguyên chữ ký hàm và `[COLUMNS]` ở cuối để đúng tên cột.
-3. Đặt `IS_MOCK = False`.
-4. Chạy `pytest`, rồi chụp lại ảnh màn hình cho [docs/01](01_man_hinh_va_chuc_nang.md).
+```bash
+python -m airguard.data.prepare --download
+python -m airguard.data.quality
+python -m airguard.features.build
+python -m airguard.models.baselines
+python -m airguard.features.split
+python -m airguard.models.train_trees
+python -m airguard.models.train_regression
+python -m airguard.evaluation.run
+```
 
-Các hàm lọc phía dưới (`issue_times`, `history`, `forecast_at`) không cần sửa.
+Các trang không tự đọc file: mọi dữ liệu đi qua `app/utils/data.py`. Muốn đổi nguồn dữ liệu chỉ cần sửa file đó.
 
 ## 2.7 Ai phụ trách file nào
 
@@ -190,4 +261,4 @@ Các hàm lọc phía dưới (`issue_times`, `history`, `forecast_at`) không c
 | --- | --- | --- |
 | 1 · Dữ liệu và mô hình cơ sở | `src/airguard/data/`, `src/airguard/features/`, `src/airguard/models/baselines.py`, `data/processed/observations.parquet` | 2.2, phần mốc đối chiếu và Linear Regression ở 2.3 |
 | 2 · Mô hình cây và học đa nhiệm | `src/airguard/models/trees.py`, `src/airguard/models/train_trees.py`, đầu ra `models/` và `reports/tree_*.csv` | Phần cây và Random Forest ở 2.3 |
-| 3 · Hồi quy, đánh giá và dashboard | `src/airguard/models/linear.py`, `src/airguard/evaluation/`, `reports/`, `app/` | Phần Ridge, Lasso, SVR ở 2.3, mục 2.4, ảnh ở docs/01 |
+| 3 · Hồi quy, đánh giá và dashboard | `src/airguard/models/linear.py`, `src/airguard/models/train_regression.py`, `src/airguard/evaluation/`, `src/airguard/journey.py`, `reports/`, `app/` | Phần Ridge, Lasso, SVR ở 2.3, mục 2.4 đến 2.6, docs/01, [docs/04](04_giai_thich_code_tv3.md) |

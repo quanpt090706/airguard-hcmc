@@ -1,6 +1,6 @@
 """Dự báo: ba chất tại một trạm và một thời điểm, kèm khoảng dao động."""
 
-from airguard.config import HORIZONS, POLLUTANTS, STATIONS, UNIT
+from airguard.config import HORIZONS, MODELS, POLLUTANTS, STATIONS, UNIT
 from utils import charts, data, ui
 
 import streamlit as st
@@ -21,7 +21,7 @@ ui.page_header(
 history = data.history(station, now)
 forecast = data.forecast_at(station, now)
 if forecast.empty:
-    st.info("Không có dự báo ở thời điểm này. Hãy chọn giờ khác.", icon=":material/event_busy:")
+    ui.forecast_notice(station, now)
     st.stop()
 by_key = forecast.set_index(["pollutant", "horizon"])
 
@@ -77,6 +77,6 @@ with brief_col.container(border=True, height="stretch"):
                 f"Các mốc khác: {others}. Dự báo càng xa, khoảng dao động càng rộng.",
             ),
             status,
-            (":material/account_tree:", "Model: **Random Forest đa nhiệm**"),
+            (":material/account_tree:", f"Model: **{MODELS['rf_blend']}**"),
         ]
     )

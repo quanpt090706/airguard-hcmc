@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
 
 DEFAULT_STATION = 4
-DEFAULT_MOMENT = pd.Timestamp("2022-05-12 16:00")
+DEFAULT_MOMENT = pd.Timestamp("2021-06-10 16:00")
 
 # Tên màu trong theme ứng với từng chất, dùng cho st.metric và Markdown.
 COLORS = {"pm25": "orange", "no2": "violet", "o3": "green"}
@@ -29,6 +29,11 @@ def number(value: float, digits: int = 0) -> str:
     if float(text.replace(",", "")) == 0:
         text = text.lstrip("-")
     return text.translate(str.maketrans(",.-", ".,−"))
+
+
+def number_or_missing(value: float, digits: int = 0) -> str:
+    """Như ``number``, nhưng ghi "chưa có" khi model chưa nộp kết quả."""
+    return "chưa có" if pd.isna(value) else number(value, digits)
 
 
 def number_1(value: float) -> str:
@@ -89,13 +94,11 @@ def horizon_label(hours: int) -> str:
 
 
 def page_header(title: str, caption: str, icon: str) -> None:
-    """Tiêu đề trang, dòng phụ và nhãn báo số liệu minh họa."""
+    """Tiêu đề trang và dòng phụ."""
     with st.container(horizontal=True, vertical_alignment="center"):
         with st.container(gap=None):
             st.title(title, icon=icon, anchor=False)
             st.caption(caption)
-        if data.IS_MOCK:
-            st.badge("Số liệu minh họa", icon=":material/science:", color="gray")
 
 
 def card_header(
@@ -141,13 +144,12 @@ def station_picker() -> int:
 
 
 def moment_picker(station: int) -> pd.Timestamp:
-    """Chọn ngày và giờ hiện tại trong khoảng có dự báo."""
-    times = data.issue_times(station)
+    """Chọn ngày trong cùng miền để giữ được lựa chọn khi đổi trạm."""
     day = st.date_input(
         "Ngày",
         DEFAULT_MOMENT.date(),
-        min_value=times[0].date(),
-        max_value=times[-1].date(),
+        min_value=data.FIRST_ISSUE.date(),
+        max_value=data.LAST_ISSUE.date(),
         format="DD/MM/YYYY",
         key="day",
         persist_state="session",
@@ -162,6 +164,15 @@ def moment_picker(station: int) -> pd.Timestamp:
         persist_state="session",
     )
     return pd.Timestamp(day) + pd.Timedelta(hours=hour)
+
+
+def forecast_notice(station: int, moment: pd.Timestamp) -> bool:
+    """Báo giờ phát gần nhất khi giờ chọn không có dự báo."""
+    if not data.forecast_at(station, moment).empty:
+        return False
+    nearest = data.nearest_issue_time(station, moment)
+    st.info(f"Không có dự báo ở giờ này. Giờ gần nhất có dự báo: {nearest:%d/%m/%Y %H:%M}.", icon=":material/event_busy:")
+    return True
 
 
 def horizon_picker(label: str = "Dự báo trước") -> int:

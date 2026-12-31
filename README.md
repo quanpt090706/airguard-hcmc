@@ -42,7 +42,7 @@ Mỗi lần dự báo cho một trạm gồm **9 giá trị**: 3 chất × 3 m�
 | **1. Dự báo** | Chọn trạm, thời điểm và mốc để xem dự báo ba chất, khoảng dao động 80% và cảnh báo số đo. |
 | **2. Phát lại** | Cho dữ liệu cũ chạy từng giờ, so dự báo với số thật và xem sai số tích lũy. |
 | **3. So sánh model** | So MAE, RMSE, R² giữa các model và mức học chung tốt hơn học riêng. |
-| **4. Thử tay** | Đổi điều kiện giả định để xem dự báo phản ứng ra sao. |
+| **4. Thử tay** | Theo một dòng dữ liệu qua sáu chặng xử lý, và đổi điều kiện để xem dự báo phản ứng ra sao. |
 
 Ảnh và chức năng đánh số của từng màn hình: [docs/01_man_hinh_va_chuc_nang.md](docs/01_man_hinh_va_chuc_nang.md).
 
@@ -50,7 +50,9 @@ Mỗi lần dự báo cho một trạm gồm **9 giá trị**: 3 chất × 3 m�
 
 - **Dữ liệu và baseline** đã có pipeline tái tạo mẫu chung, bộ chuẩn hóa chỉ học từ Train và hai cách dự báo đối chiếu. Mốc chia tuần tự theo thời gian hiện cho 4.517 Train / 2.676 Validation / 3.609 Test; file xử lý không lưu trong Git. Xem [quy ước và cách tái tạo](docs/03_quy_uoc_chia_tap.md#tái-tạo-và-kiểm-tra-dữ-liệu).
 - **Mô hình cây** đã huấn luyện lại trên mốc chia mới, chọn cấu hình trên phần đầu Validation, hiệu chỉnh khoảng trên phần cuối và xuất cả RF thuần lẫn RF kết hợp baseline. RF kết hợp có MAE Test gộp trạm thấp hơn Persistence ở 9/9 cặp mốc–chất, nhưng chỉ 48/54 khi xét từng trạm; RF đa nhiệm thuần đạt 4/9. R² của RF kết hợp ở PM2.5 sau 6 và 24 giờ vẫn âm. Test đã được xem trong quá trình phát triển nên các chỉ số này là kết quả thực nghiệm, chưa phải đánh giá mù độc lập; xem [phương pháp và kết quả](docs/02_kien_truc_va_du_lieu.md#23-model).
-- **Dashboard** vẫn dùng **số liệu minh họa** từ `app/utils/mock.py`. Phần đánh giá chung và kết nối kết quả thật qua `app/utils/data.py` chưa hoàn tất; xem [cách gắn dữ liệu thật](docs/02_kien_truc_va_du_lieu.md#26-gắn-kết-quả-thật-vào-dashboard).
+- **Ridge, Lasso, SVR và đánh giá chung** đã chạy thật trên cùng 3.609 mẫu Test với mô hình cây và baseline. Không model nào thắng mọi nơi; học chung ba chất chỉ có RMSE thấp hơn học riêng ở 2/9 cặp mốc–chất. Xem [kết quả đánh giá](docs/02_kien_truc_va_du_lieu.md#24-đánh-giá).
+- **Dashboard** dùng kết quả thật ở cả bốn trang; Dự báo, Phát lại và Thử tay dùng RF kết hợp baseline.
+- **Linear Regression** chưa có kết quả, trang So sánh model hiện "chưa có"; xem [cách nộp file](docs/02_kien_truc_va_du_lieu.md#thành-viên-1-nộp-linear-regression).
 
 ## Bắt đầu nhanh
 
@@ -60,6 +62,8 @@ Cần **Python 3.12** và [uv](https://docs.astral.sh/uv/). Mở PowerShell tạ
 uv venv --python 3.12 .venv
 uv pip install -e ".[app,dev,ml]"
 ```
+
+File xử lý và model không có trong Git. Lần đầu, chạy [tám lệnh tạo kết quả](docs/02_kien_truc_va_du_lieu.md#26-tạo-kết-quả-cho-dashboard) trước khi mở dashboard.
 
 | Lệnh | Mục đích |
 | --- | --- |
@@ -74,7 +78,7 @@ uv pip install -e ".[app,dev,ml]"
 1. **Xử lý dữ liệu.** Đọc HealthyAir, ghép thời tiết Open-Meteo theo trạm và giờ, loại số đo nghi lỗi cảm biến nhưng giữ đỉnh ô nhiễm thật.
 2. **Đặc trưng và chia tập.** Đặc trưng chỉ lấy từ dữ liệu đến giờ phát hành dự báo. Chia Train, Validation, Test theo thời gian và chuẩn hóa chỉ trên Train.
 3. **Huấn luyện và đánh giá.** Mọi model được chấm trên cùng mẫu Test bằng MAE, RMSE, R². Khoảng dao động 80% tính từ sai số trên Validation.
-4. **Dashboard.** Chỉ đọc các file kết quả qua `app/utils/data.py`.
+4. **Dashboard.** Lấy mọi dữ liệu qua `app/utils/data.py`: đọc file kết quả, riêng trang Thử tay gọi model đã lưu.
 
 Chi tiết: [docs/02_kien_truc_va_du_lieu.md](docs/02_kien_truc_va_du_lieu.md).
 
@@ -94,9 +98,10 @@ airguard-hcmc/
 ├── app/
 │   ├── streamlit_app.py   Điểm vào, khai báo 4 trang
 │   ├── app_pages/         forecast, replay, compare, what_if
-│   └── utils/             data.py (cửa lấy dữ liệu), mock.py, charts.py, ui.py
+│   └── utils/             data.py (cửa lấy dữ liệu), journey_view.py, charts.py, ui.py
 ├── src/airguard/
 │   ├── config.py          Trạm, chất, mốc dự báo, tên model, mức khoảng dao động
+│   ├── journey.py         Tính lại sáu chặng của một dự báo cho trang Thử tay
 │   ├── data/              Đọc, ghép thời tiết, làm sạch, phát hiện bất thường
 │   ├── features/          Đặc trưng, nhãn, chia tập, chuẩn hóa
 │   ├── models/            Mốc đối chiếu, mô hình cây, hồi quy
@@ -115,7 +120,7 @@ airguard-hcmc/
 .venv\Scripts\python -m pytest -q
 ```
 
-Các bài kiểm thử mở cả bốn trang bằng Streamlit AppTest, kiểm tra nút và bộ chọn, và kiểm tra các quy ước dữ liệu: khoảng dao động bao quanh dự báo, số đo ở giờ hiện tại chưa bị kết luận là lỗi, model minh họa không thua cách giữ số hiện tại. Khi viết backend, thêm test cho phần đó vào `tests/`.
+Các bài kiểm thử mở cả bốn trang bằng Streamlit AppTest, kiểm tra nút và bộ chọn, và kiểm tra các quy ước dữ liệu: khoảng dao động bao quanh dự báo, số đo ở giờ hiện tại chưa bị kết luận là lỗi, mọi model được chấm trên cùng mẫu, sáu chặng của trang Thử tay ra đúng số đã lưu. Test dashboard cần các file kết quả đã tạo ở trên.
 
 ## Tài liệu
 
@@ -123,6 +128,8 @@ Các bài kiểm thử mở cả bốn trang bằng Streamlit AppTest, kiểm tr
 | --- | --- |
 | [01 · Màn hình và chức năng](docs/01_man_hinh_va_chuc_nang.md) | Ảnh từng màn hình, chức năng đánh số và cách đọc kết quả. |
 | [02 · Kiến trúc và dữ liệu](docs/02_kien_truc_va_du_lieu.md) | Luồng xử lý, dữ liệu, model, đánh giá, file trao đổi và người phụ trách. |
+| [03 · Quy ước chia tập](docs/03_quy_uoc_chia_tap.md) | Mốc chia, thứ tự đặc trưng và cách lấy mẫu chung. |
+| [04 · Giải thích code phần hồi quy, đánh giá và dashboard](docs/04_giai_thich_code_tv3.md) | Luồng chạy, việc của từng hàm và câu hỏi thường gặp. |
 
 ## Nguồn dữ liệu
 

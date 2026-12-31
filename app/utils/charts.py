@@ -23,6 +23,11 @@ def pollutant_color(pollutant: str) -> str:
     return theme("chartCategoricalColors")[list(POLLUTANTS).index(pollutant)]
 
 
+def chart_value(value: float) -> float | None:
+    """Giờ thiếu số đo thành None để đường bị ngắt, vì JSON không có NaN."""
+    return None if pd.isna(value) else round(float(value), 1)
+
+
 def forecast_chart(
     history: pd.DataFrame,
     forecast: pd.DataFrame,
@@ -46,7 +51,7 @@ def forecast_chart(
     times = [now, *(now + pd.to_timedelta(rows["horizon"], unit="h"))]
 
     def pairs(xs: Any, ys: Any) -> list[list[Any]]:
-        return [[x.isoformat(), round(float(y), 1)] for x, y in zip(xs, ys, strict=True)]
+        return [[x.isoformat(), chart_value(y)] for x, y in zip(xs, ys, strict=True)]
 
     def point(horizon: int, pair: list[Any]) -> dict[str, Any]:
         if horizon == selected:
@@ -100,7 +105,7 @@ def forecast_chart(
             "name": "Dự báo",
             # Điểm đầu nối với số đo hiện tại nên không có nhãn hay chấm.
             "data": [
-                {"value": [now.isoformat(), current], "symbolSize": 0, "label": {"show": False}},
+                {"value": [now.isoformat(), chart_value(current)], "symbolSize": 0, "label": {"show": False}},
                 *map(point, rows["horizon"], pairs(times[1:], rows["value"])),
             ],
             "symbol": "circle",
@@ -165,12 +170,42 @@ def forecast_chart(
             "type": "time",
             "splitLine": {"show": False},
             "axisLabel": {
-                "formatter": {"day": "{dd}/{MM}", "hour": "{HH}:{mm}"},
+                "formatter": {"month": "{dd}/{MM}", "day": "{dd}/{MM}", "hour": "{HH}:{mm}"},
                 "hideOverlap": True,
             },
         },
         "yAxis": {"type": "value", "min": 0},
         "series": series,
+    }
+
+
+def cleaning_chart(raw: pd.DataFrame, cleaned: pd.DataFrame, name: str) -> dict[str, Any]:
+    """Số đo của một biến trước (vàng, nét đứt) và sau khi làm sạch (nét liền)."""
+
+    def line(label: str, rows: pd.DataFrame, color: str, style: str) -> dict[str, Any]:
+        return {
+            "type": "line",
+            "name": label,
+            "data": [[t.isoformat(), chart_value(v)] for t, v in zip(rows["time"], rows[name], strict=True)],
+            "symbolSize": 5,
+            "itemStyle": {"color": color},
+            "lineStyle": {"color": color, "width": 2, "type": style},
+        }
+
+    return {
+        "legend": {**LEGEND, "data": ["Trước", "Sau"]},
+        "grid": {"left": 8, "right": 20, "top": 44, "bottom": 8, "containLabel": True},
+        "tooltip": {"trigger": "axis", "valueFormatter": "%.1f"},
+        "xAxis": {
+            "type": "time",
+            "splitLine": {"show": False},
+            "axisLabel": {"formatter": {"month": "{dd}/{MM}", "day": "{dd}/{MM}", "hour": "{HH}:{mm}"}, "hideOverlap": True},
+        },
+        "yAxis": {"type": "value"},
+        "series": [
+            line("Trước", raw, theme("yellowColor"), "dashed"),
+            line("Sau", cleaned, theme("textColor"), "solid"),
+        ],
     }
 
 

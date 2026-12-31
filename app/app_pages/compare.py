@@ -65,7 +65,7 @@ with table_col.container(border=True, height="stretch"):
     at = wide.xs(horizon, level="horizon").reindex(columns=list(MODELS)).T
     at.index = [MODELS[m] for m in at.index]
     at.columns = [POLLUTANTS[p] for p in at.columns]
-    shown = at[list(POLLUTANTS.values())].map(lambda v: ui.number(v, digits))
+    shown = at[list(POLLUTANTS.values())].map(lambda v: ui.number_or_missing(v, digits))
     mark = f"background-color: {charts.theme('primaryColor')}24; font-weight: 700"
     styled = shown.style.apply(
         lambda row: [mark if row.name == MODELS[MULTI_TASK] else ""] * len(row), axis=1
