@@ -1,0 +1,3 @@
+model,horizon,width,n_calibration,test_coverage
+rf_multi_residual_cycle_63,6,10.631588540974999,1384,0.8672762538099197
+rf_multi_residual,24,11.84225324237132,1384,0.916320310335273
