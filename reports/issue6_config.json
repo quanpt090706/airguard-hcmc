@@ -1,0 +1,67 @@
+{
+  "issue": 6,
+  "seed": 42,
+  "seed_checks": [
+    42,
+    43,
+    44
+  ],
+  "scikit_learn": "1.10.0",
+  "params": {
+    "n_estimators": 96,
+    "min_samples_leaf": 50,
+    "max_features": 0.7
+  },
+  "horizons": [
+    6,
+    24
+  ],
+  "variants": [
+    "log",
+    "residual",
+    "residual_cycle",
+    "residual_cycle_63"
+  ],
+  "folds": [
+    [
+      "2021-04-12",
+      "2021-04-19"
+    ],
+    [
+      "2021-04-21",
+      "2021-04-28"
+    ],
+    [
+      "2021-04-30",
+      "2021-05-07"
+    ]
+  ],
+  "train_n": 4517,
+  "selection_n": 1151,
+  "purged_validation_n": 141,
+  "calibration_n": 1384,
+  "test_n": 3609,
+  "selection_objective": "MAE/RF-blend-MAE + RMSE/RF-blend-RMSE on early Validation",
+  "choices_before_test": [
+    {
+      "horizon": 6,
+      "model": "rf_multi_residual_cycle_63",
+      "selection_objective": 1.8275962044372165,
+      "selection_mae": 5.700768221656065,
+      "selection_rmse": 9.427341461440783
+    },
+    {
+      "horizon": 24,
+      "model": "rf_multi_residual",
+      "selection_objective": 1.7873268013562489,
+      "selection_mae": 7.453597504399158,
+      "selection_rmse": 11.351506373081754
+    }
+  ],
+  "long_history_control": "28 previous days, target hour +/-1, 14-day recency half-life, train-only 24-hour fallback",
+  "final_model_files": [
+    "models/pm25_issue6_6h.joblib",
+    "models/pm25_issue6_24h.joblib"
+  ],
+  "test_was_previously_seen": true
+}
