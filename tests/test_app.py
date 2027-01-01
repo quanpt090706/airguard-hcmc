@@ -13,7 +13,7 @@ from streamlit.testing.v1 import AppTest
 
 APP = Path(__file__).resolve().parents[1] / "app"
 sys.path.insert(0, str(APP))
-from utils import data, ui  # noqa: E402
+from utils import charts, data, ui  # noqa: E402
 
 PAGES = ["forecast", "replay", "what_if", "compare"]
 ROOT = Path(__file__).resolve().parents[1]
@@ -106,6 +106,66 @@ def test_replay_play_ticks_once_and_stops_at_end():
     assert at.session_state["replay_playing"] is False
 
 
+def test_replay_chart_hides_future_measurements(monkeypatch):
+    options = []
+    original = charts.forecast_chart
+
+    def capture(*args, **kwargs):
+        options.append(original(*args, **kwargs))
+        return options[-1]
+
+    monkeypatch.setattr(charts, "forecast_chart", capture)
+    at = open_page("replay")
+    at.sidebar.selectbox(key="station").select(4).run()
+    at.sidebar.segmented_control(key="horizon").set_value(6).run()
+    target = "2021-06-30T16:00:00"
+    for hour in (10, 16, 15):  # Dừng ở 10h, tiến tới 16h rồi lùi về 15h
+        now = datetime(2021, 6, 30, hour)
+        at.slider(key="replay_time").set_value(now).run()
+        assert not at.exception
+        points = {}
+        for series in options[-1]["series"]:
+            pairs = [p["value"] if isinstance(p, dict) else p for p in series["data"]]
+            points.setdefault(series["name"], []).extend(pairs)
+        for name, pairs in points.items():
+            if name not in ("Dự báo", ui.BAND):
+                assert all(datetime.fromisoformat(time) <= now for time, _ in pairs), name
+        seen = [value for pairs in points.values() for _, value in pairs]
+        if hour == 16:
+            assert [target, 156.0] in points["Số đo"]
+            assert [target, 19.9] in points["Dự báo trước đó"]
+        else:
+            assert 156.0 not in seen
+        if hour == 10:
+            assert [target, 19.9] in points["Dự báo"]
+
+
+def test_replay_mae_uses_only_targets_reached_by_clock():
+    at = open_page("replay")
+    start = pd.Timestamp("2021-06-30")
+    at.sidebar.date_input(key="replay_start").set_value(start.date()).run()
+    at.sidebar.segmented_control(key="horizon").set_value(6).run()
+    observations = data.observations(4).set_index("time")
+    forecasts = data.forecasts(4)
+    for hour in (10, 15, 16):
+        moment = start + pd.Timedelta(hours=hour)
+        at.slider(key="replay_time").set_value(moment.to_pydatetime()).run()
+        table = at.dataframe[0].value
+        eligible = forecasts.loc[
+            forecasts.horizon.eq(6) & forecasts.issued_at.ge(start)
+            & (forecasts.issued_at + pd.Timedelta(hours=6) <= moment)
+        ]
+        for pollutant, name in POLLUTANTS.items():
+            rows = eligible.loc[eligible.pollutant.eq(pollutant)]
+            target = rows.issued_at + pd.Timedelta(hours=6)
+            actual = observations[pollutant].reindex(target).to_numpy()
+            keep = (observations.anomaly.reindex(target).to_numpy() != pollutant) & ~np.isnan(actual)
+            expected = np.abs(rows.value.to_numpy() - actual)[keep].mean()
+            baseline = np.abs(rows.baseline.to_numpy() - actual)[keep].mean()
+            assert table.loc[name, "Model"] == ui.number(expected, 1)
+            assert table.loc[name, "Giữ số hiện tại"] == ui.number(baseline, 1)
+
+
 def test_replay_start_day_resets_position_and_error_table():
     at = open_page("replay")
     start = pd.Timestamp("2021-06-03 00:00")
@@ -147,6 +207,75 @@ def test_what_if_untouched_changes_move_and_reset():
     assert deltas() != base
     click(at, "Đặt lại")
     assert deltas() == base
+
+
+@pytest.mark.parametrize(("hour", "expected"), [(10, 20.6), (16, 156.0)])
+def test_what_if_slider_matches_measurement(hour, expected):
+    at = open_page("what_if")
+    at.session_state["journey_step"] = 6
+    at.run()
+    at.sidebar.date_input(key="day").set_value(date(2021, 6, 30)).run()
+    at.sidebar.slider(key="hour").set_value(hour).run()
+    slider = at.sidebar.slider(key="wi_pm25")
+    assert slider.value == expected
+    assert all(m.delta.strip("+−0,. ") == "" for m in at.metric)  # Không có thay đổi giả
+    slider.set_value(50.0).run()
+    assert any(m.delta.strip("+−0,. ") for m in at.metric)
+    click(at, "Đặt lại")
+    assert at.sidebar.slider(key="wi_pm25").value == expected
+    assert all(m.delta.strip("+−0,. ") == "" for m in at.metric)
+
+
+def test_what_if_step_five_shows_linear_and_both_24_hour_baselines():
+    at = open_page("what_if")
+    at.sidebar.date_input(key="day").set_value(date(2021, 6, 30)).run()
+    at.sidebar.slider(key="hour").set_value(10).run()
+    at.sidebar.segmented_control(key="horizon").set_value(24).run()
+    at.sidebar.slider(key="wi_pm25").set_value(50.0).run()
+    at.session_state["journey_step"] = 5
+    at.run()
+    table = at.dataframe[0].value.set_index("Model")
+    assert "Linear" in table.index
+    for model in ("Giữ số hiện tại", "Số cùng giờ ngày gần nhất"):
+        assert table.loc[model, "PM2.5"] == "20,6 → 50,0"
+
+
+def test_what_if_warns_outside_train_range():
+    at = open_page("what_if")
+    assert data.train_ranges(4)["pm25"][1] == pytest.approx(79.74, abs=0.01)
+    at.sidebar.selectbox(key="station").select(4).run()
+    for value, warned in ((79.0, False), (100.0, True)):
+        at.sidebar.slider(key="wi_pm25").set_value(value).run()
+        assert any("PM2.5" in w.value and "Train" in w.value for w in at.warning) is warned
+
+
+@pytest.mark.parametrize(("station", "day", "hour", "shown", "outside", "bound"), [
+    (2, 25, 0, 4.6, 4.7, "4,58"),
+    (6, 13, 10, 0.2, 0.1, "0,22"),
+])
+def test_what_if_checks_unrounded_wind_until_edited(station, day, hour, shown, outside, bound):
+    at = open_page("what_if")
+    at.session_state["station"] = station
+    at.session_state["day"] = date(2021, 7, day)
+    at.session_state["hour"] = hour
+    at.run()
+    wind = at.sidebar.slider(key="wi_wind_speed")
+    assert wind.value == shown
+    assert not any("Tốc độ gió" in w.value for w in at.warning)
+    wind.set_value(outside).run()
+    assert any("Tốc độ gió" in w.value and bound in w.value for w in at.warning)
+    click(at, "Đặt lại")
+    assert not at.exception
+    assert not any("Tốc độ gió" in w.value for w in at.warning)
+
+
+def test_what_if_sliders_cover_every_test_sample():
+    at = open_page("what_if")
+    samples = pd.read_parquet(ROOT / "data" / "processed" / "samples.parquet")
+    test = samples[samples["split"] == "test"]
+    for name in data.CONDITIONS:
+        slider = at.sidebar.slider(key=f"wi_{name}")
+        assert slider.min <= test[name].min() and test[name].max() <= slider.max
 
 
 def test_what_if_save_scenario():
@@ -318,7 +447,11 @@ def test_missing_files_show_command(monkeypatch):
     monkeypatch.setattr(data, "missing_files", lambda: ["models/ridge_1h.joblib"])
     at = AppTest.from_file(str(APP / "streamlit_app.py"), default_timeout=30).run()
     assert not at.exception
-    assert any("python -m airguard.evaluation.run" in item.value for item in at.code)
+    commands = at.code[0].value.splitlines()
+    split = commands.index("python -m airguard.features.split")
+    fit = commands.index("python -m airguard.models.linear_baseline")
+    predict = commands.index("python -m airguard.models.linear_baseline --test")
+    assert split < fit < predict < commands.index("python -m airguard.evaluation.run")
     assert any("models/ridge_1h.joblib" in item.value for item in at.markdown)
 
 

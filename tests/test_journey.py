@@ -1,5 +1,6 @@
 """Đối chiếu hành trình với các artifact nhóm đã bàn giao."""
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -7,11 +8,14 @@ import pandas as pd
 import pytest
 
 from airguard.config import HORIZONS, POLLUTANTS
+from airguard.features.build import FEATURE_COLUMNS, target_columns
 from airguard.models.linear import regression_path
+from airguard.models.linear_baseline import predict_linear
 from airguard.models.trees import model_path
 from airguard.models.trees import what_if_blend_at
 from airguard.journey import (
     _dataset,
+    baseline_guesses,
     cleaned_day,
     feature_rows,
     final_result,
@@ -31,6 +35,7 @@ REQUIRED = [
         "regression_predictions.parquet",
     )
 ]
+REQUIRED += [ROOT / "models" / "linear.json", PROCESSED / "linear_predictions.parquet"]
 REQUIRED += [ROOT / "models" / "tree_manifest.json", ROOT / "reports" / "predictions.parquet", ROOT / "reports" / "intervals.csv"]
 for horizon in HORIZONS:
     REQUIRED.extend([
@@ -147,3 +152,37 @@ def test_fault_example_shows_a_fix():
     hour, pollutant = faults.index[0], faults.anomaly.iloc[0]
     assert np.isfinite(cleaned.loc[hour, pollutant])
     assert cleaned.loc[hour, pollutant] != raw.loc[hour, pollutant]
+
+
+@pytest.mark.parametrize("horizon", HORIZONS)
+def test_same_hour_condition_updates_only_at_24_hours(examples, horizon):
+    station, time = examples[0]
+    rows = baseline_guesses(ROOT, station, time, horizon, {"pm25": 50.0})
+    same = rows.loc[rows.model.eq("same_hour") & rows.pollutant.eq("pm25")].iloc[0]
+    persist = rows.loc[rows.model.eq("persistence") & rows.pollutant.eq("pm25")].iloc[0]
+    assert persist.value == 50.0
+    assert same.value == (50.0 if horizon == 24 else same.base)
+
+
+def test_linear_matches_saved_predictions_and_changes(examples, samples):
+    saved = pd.read_parquet(PROCESSED / "linear_predictions.parquet")
+    saved = saved[saved.split.eq("test")]
+    # Thêm một mẫu có dự báo âm trước khi chặn để kiểm tra số hiện ra là 0.
+    bundle = json.loads((ROOT / "models" / "linear.json").read_text(encoding="utf-8"))
+    tests = samples[samples.split.eq("test")]
+    raw = predict_linear(tests[FEATURE_COLUMNS], bundle)[target_columns()]
+    row = tests.loc[raw.lt(0).any(axis=1).idxmax()]
+    assert raw.loc[row.name].min() < 0
+
+    zeros = 0
+    for station, time in [*examples, (row.station, row.issued_at)]:
+        for horizon in HORIZONS:
+            _, _, guesses, _ = _journey(station, time, horizon, {"pm25": 50.0})
+            actual = guesses[guesses.model.eq("linear")].set_index("pollutant")
+            expected = saved[
+                saved.station.eq(station) & saved.issued_at.eq(time) & saved.horizon.eq(horizon)
+            ].set_index("pollutant").loc[actual.index]
+            np.testing.assert_allclose(actual.base, expected.y_pred, atol=1e-9)
+            assert actual.value.ne(actual.base).any()
+            zeros += int(actual.base.eq(0).sum())
+    assert zeros

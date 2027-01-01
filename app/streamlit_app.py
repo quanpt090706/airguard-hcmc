@@ -15,8 +15,9 @@ missing = data.missing_files()
 if missing:
     steps = [
         "airguard.data.prepare --download", "airguard.data.quality", "airguard.features.build",
-        "airguard.models.baselines", "airguard.features.split", "airguard.models.train_trees",
-        "airguard.models.train_regression", "airguard.evaluation.run",
+        "airguard.models.baselines", "airguard.features.split",
+        "airguard.models.linear_baseline", "airguard.models.linear_baseline --test",
+        "airguard.models.train_trees", "airguard.models.train_regression", "airguard.evaluation.run",
     ]
     st.error("Chưa có đủ file kết quả. Chạy lần lượt các lệnh dưới đây tại thư mục gốc.", icon=":material/folder_off:")
     st.code("\n".join(f"python -m {step}" for step in steps), language="bash")

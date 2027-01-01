@@ -57,8 +57,8 @@ journey.py (tính lại sáu chặng cho trang Thử tay)
 
 | Hàm | Việc |
 | --- | --- |
-| `load_predictions` | Đọc file của từng thành viên; chưa có file Linear thì bỏ qua. |
-| `check_same_keys` | Mọi model phải có đúng cùng mẫu và cùng số thật. |
+| `load_predictions` | Đọc đủ file dự báo của ba thành viên; thiếu file thì báo lỗi. |
+| `check_same_keys` | Kiểm tra đủ 10 tên model, đúng cùng mẫu và cùng số thật. |
 | `fit_interval_width` | Sắp sai số Validation tăng dần, lấy số ở vị trí `ceil((n+1) × 0,8)`. |
 | `add_intervals` | Cận dưới và trên bằng dự báo trừ, cộng độ rộng đó. |
 | `build_metrics_table` | Tính chỉ số theo trạm, model, mốc, chất. Trạm 0 là gộp cả sáu trạm. |
@@ -71,7 +71,7 @@ journey.py (tính lại sáu chặng cho trang Thử tay)
 | 2 | `cleaned_day` | 24 giờ sau khi thay số nghi lỗi và ô thiếu. |
 | 3 | `feature_rows` | Dòng 63 đặc trưng gốc và dòng sau khi đổi điều kiện. |
 | 4 | `scaled_rows` | Chuẩn hóa hai dòng đó. |
-| 5 | `model_guesses` | Dự báo của mọi model cho cả hai dòng. |
+| 5 | `model_guesses` | Dự báo của mọi model, gồm Linear Regression, cho cả hai dòng. |
 | 6 | `final_result` | Trộn Random Forest với baseline, thêm khoảng 80%. |
 
 ## 4.4 Câu hỏi thường gặp
@@ -96,4 +96,4 @@ journey.py (tính lại sáu chặng cho trang Thử tay)
 
 **Kéo gió lên sao PM2.5 gần như không đổi?** Phần giữ số hiện tại không phụ thuộc gió, chỉ phần Random Forest đổi. Trang này cho thấy phản ứng của model, không chứng minh gió gây ra hay làm giảm ô nhiễm.
 
-**Hạn chế cần nói trước?** Test đã được xem trong lúc phát triển nên chưa phải đánh giá độc lập. Dữ liệu Test chỉ gồm tháng 6 và 7/2021. Trạm 1 chỉ có 93 mẫu Test. Linear Regression chưa có kết quả.
+**Hạn chế cần nói trước?** Test đã được xem trong lúc phát triển nên chưa phải đánh giá độc lập. Dữ liệu Test chỉ gồm tháng 6 và 7/2021. Trạm 1 chỉ có 93 mẫu Test.

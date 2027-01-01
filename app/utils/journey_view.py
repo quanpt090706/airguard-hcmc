@@ -149,7 +149,7 @@ def show_scaling(journey: dict) -> None:
     ]
     st.dataframe(pd.DataFrame(rows), hide_index=True)
     st.caption(
-        "Số 0 là đúng bằng trung bình của Train. **Ridge, Lasso, SVR** dùng cột đã chuẩn hóa vì chúng nhạy với độ lớn "
+        "Số 0 là đúng bằng trung bình của Train. **Linear Regression, Ridge, Lasso, SVR** dùng cột đã chuẩn hóa vì chúng nhạy với độ lớn "
         "của số. **Random Forest và cây quyết định** dùng cột gốc vì chỉ hỏi lớn hơn hay nhỏ hơn một ngưỡng."
     )
 

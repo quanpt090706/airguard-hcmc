@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OBSERVATIONS_FILE = ROOT / "data" / "processed" / "observations.parquet"
 PREDICTIONS_FILE = ROOT / "reports" / "predictions.parquet"
 METRICS_FILE = ROOT / "reports" / "metrics.csv"
+SAMPLES_FILE = ROOT / "data" / "processed" / "samples.parquet"
 
 # Giờ phát đầu và cuối của tập Test, giống nhau ở mọi trạm để đổi trạm không mất
 # ngày đang chọn. Dừng ở 26/07 vì nhãn +24 giờ phải còn nằm trong Test.
@@ -61,10 +62,19 @@ def missing_files() -> list[str]:
     names = [f"data/processed/{name}" for name in processed]
     names += ["reports/predictions.parquet", "reports/metrics.csv", "reports/intervals.csv"]
     names += ["models/tree_manifest.json"]
+    names += ["models/linear.json"]
     for horizon in HORIZONS:
         names += [f"models/{model}_{horizon}h.joblib" for model in ("tree_multi", "rf_multi", "ridge", "lasso")]
         names += [f"models/{model}_{horizon}h_{p}.joblib" for model in ("rf_single", "svr") for p in POLLUTANTS]
     return [name for name in names if not (ROOT / name).is_file()]
+
+
+@st.cache_data(show_spinner=False)
+def train_ranges(station: int) -> dict[str, tuple[float, float]]:
+    """Khoảng min–max của các biến theo mẫu Train tại một trạm."""
+    rows = pd.read_parquet(SAMPLES_FILE)
+    rows = rows.loc[rows.station.eq(station) & rows.split.eq("train")]
+    return {name: (float(rows[name].min()), float(rows[name].max())) for name in CONDITIONS}
 
 
 @st.cache_data(show_spinner=False)

@@ -111,7 +111,7 @@ Sau khi có cả `features.parquet` và `baselines.parquet`, chạy `python -m a
 Sau bước làm sạch, chạy `python -m airguard.models.baselines`. Cả hai cách dự báo đều dùng số đo gốc của cùng trạm và cùng chất, theo giờ TP.HCM. Không cần huấn luyện.
 
 - `persistence` dùng số tại giờ phát t cho mọi mốc. Nếu số đo tại t bị thiếu thì dự báo của chất đó để trống.
-- `same_hour` lấy số đo tại t+h−24 giờ. Nếu thiếu hoặc đã xác nhận nghi lỗi, lùi từng ngày đến khi gặp số hợp lệ cùng giờ đích. Không tìm được thì để trống. Với h = 24 và có số tại t, cả hai baseline đều dùng số đo tại t vì lúc đó chưa thể biết kết quả kiểm tra ở t+1.
+- `same_hour` lấy số đo tại t+h−24 giờ. Nếu thiếu hoặc đã xác nhận nghi lỗi, lùi từng ngày đến khi gặp số hợp lệ cùng giờ đích. Không tìm được thì để trống. Với h = 24 và có số tại t, cả hai baseline đều dùng số đo tại t vì lúc đó chưa thể biết kết quả kiểm tra ở t+1; trong Thử tay, cả hai theo điều kiện mới của từng chất ở mốc này.
 
 Bảng trung gian `data/processed/baselines.parquet` có một dòng cho mỗi `(station, issued_at, horizon, pollutant, model)`. Cột `y_pred` ghi nồng độ dự báo (µg/m³), `source_time` ghi giờ quan trắc đã dùng. Dùng hai bảng `observations.parquet` và `labels.parquet` để giữ số hiện tại, đồng thời loại đúng các ô lịch sử nghi lỗi theo từng chất.
 
