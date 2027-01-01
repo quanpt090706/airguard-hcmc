@@ -1,5 +1,7 @@
 """Thử tay: theo một dòng dữ liệu qua sáu chặng, và đổi điều kiện để xem dự báo phản ứng."""
 
+from decimal import ROUND_HALF_UP, Decimal
+
 import pandas as pd
 from airguard.config import POLLUTANTS, STATIONS, UNIT
 from utils import charts, data, journey_view, ui
@@ -9,9 +11,9 @@ import streamlit as st
 CHART_HEIGHT = 260
 # khóa: (tên, đơn vị, thấp nhất, cao nhất, bước)
 SLIDERS = {
-    "pm25": ("PM2.5 hiện tại", UNIT, 0.0, 150.0, 1.0),
+    "pm25": ("PM2.5 hiện tại", UNIT, 0.0, 200.0, 0.1),
     "wind_speed": ("Tốc độ gió", "m/s", 0.0, 12.0, 0.1),
-    "rain": ("Lượng mưa", "mm", 0.0, 50.0, 0.5),
+    "rain": ("Lượng mưa", "mm", 0.0, 50.0, 0.1),
     "temperature": ("Nhiệt độ", "°C", 18.0, 42.0, 0.1),
     "humidity": ("Độ ẩm", "%", 20.0, 100.0, 1.0),
 }
@@ -19,26 +21,25 @@ assert set(SLIDERS) == set(data.CONDITIONS)
 
 
 def actual_values(station: int, now: pd.Timestamp) -> dict[str, float]:
-    """Giá trị thật lúc ``now``, làm tròn theo bước thanh trượt để không tạo thay đổi giả."""
+    """Giá trị thật lúc ``now``, làm tròn một chữ số như số hiển thị."""
     row = data.observations(station).set_index("time").loc[now]
     out = {}
-    for key, (_, _, low, high, step) in SLIDERS.items():
+    for key, (_, _, low, high, _) in SLIDERS.items():
         value = min(max(float(row[key]), low), high)
-        out[key] = round(round(value / step) * step, 2)
+        out[key] = float(Decimal(str(round(value, 6))).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
     return out
 
 
 def unusual(station: int, values: dict[str, float]) -> list[str]:
-    """Cảnh báo khi điều kiện giả định khác xa dữ liệu model đã thấy."""
-    obs = data.observations(station)
+    """Cảnh báo khi giá trị nằm ngoài khoảng Train của trạm này."""
+    ranges = data.train_ranges(station)
     out = []
     for key, value in values.items():
-        seen = obs.loc[obs["anomaly"] != key, key]
-        low, high = seen.min(), seen.max()
+        low, high = ranges[key]
         if not low <= value <= high:
             name, unit = SLIDERS[key][:2]
             out.append(
-                f"{name} {ui.number(value, 1)} {unit} nằm ngoài khoảng đã gặp ở trạm này "
+                f"{name} {ui.number(value, 1)} {unit} nằm ngoài khoảng trong dữ liệu Train của trạm này "
                 f"({ui.number(low, 1)} – {ui.number(high, 1)}). Dự báo kém tin cậy."
             )
     if values["rain"] >= 2 and values["humidity"] < 60:

@@ -209,6 +209,55 @@ def test_what_if_untouched_changes_move_and_reset():
     assert deltas() == base
 
 
+@pytest.mark.parametrize(("hour", "expected"), [(10, 20.6), (16, 156.0)])
+def test_what_if_slider_matches_measurement(hour, expected):
+    at = open_page("what_if")
+    at.session_state["journey_step"] = 6
+    at.run()
+    at.sidebar.date_input(key="day").set_value(date(2021, 6, 30)).run()
+    at.sidebar.slider(key="hour").set_value(hour).run()
+    slider = at.sidebar.slider(key="wi_pm25")
+    assert slider.value == expected
+    assert all(m.delta.strip("+−0,. ") == "" for m in at.metric)  # Không có thay đổi giả
+    slider.set_value(50.0).run()
+    assert any(m.delta.strip("+−0,. ") for m in at.metric)
+    click(at, "Đặt lại")
+    assert at.sidebar.slider(key="wi_pm25").value == expected
+    assert all(m.delta.strip("+−0,. ") == "" for m in at.metric)
+
+
+def test_what_if_step_five_shows_linear_and_both_24_hour_baselines():
+    at = open_page("what_if")
+    at.sidebar.date_input(key="day").set_value(date(2021, 6, 30)).run()
+    at.sidebar.slider(key="hour").set_value(10).run()
+    at.sidebar.segmented_control(key="horizon").set_value(24).run()
+    at.sidebar.slider(key="wi_pm25").set_value(50.0).run()
+    at.session_state["journey_step"] = 5
+    at.run()
+    table = at.dataframe[0].value.set_index("Model")
+    assert "Linear" in table.index
+    for model in ("Giữ số hiện tại", "Số cùng giờ ngày gần nhất"):
+        assert table.loc[model, "PM2.5"] == "20,6 → 50,0"
+
+
+def test_what_if_warns_outside_train_range():
+    at = open_page("what_if")
+    assert data.train_ranges(4)["pm25"][1] == pytest.approx(79.74, abs=0.01)
+    at.sidebar.selectbox(key="station").select(4).run()
+    for value, warned in ((79.0, False), (100.0, True)):
+        at.sidebar.slider(key="wi_pm25").set_value(value).run()
+        assert any("PM2.5" in w.value and "Train" in w.value for w in at.warning) is warned
+
+
+def test_what_if_sliders_cover_every_test_sample():
+    at = open_page("what_if")
+    samples = pd.read_parquet(ROOT / "data" / "processed" / "samples.parquet")
+    test = samples[samples["split"] == "test"]
+    for name in data.CONDITIONS:
+        slider = at.sidebar.slider(key=f"wi_{name}")
+        assert slider.min <= test[name].min() and test[name].max() <= slider.max
+
+
 def test_what_if_save_scenario():
     at = open_page("what_if")
     at.session_state["journey_step"] = 6

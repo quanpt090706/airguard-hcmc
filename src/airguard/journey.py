@@ -17,6 +17,7 @@ from airguard.data.load import TIMEZONE
 from airguard.features.build import FEATURE_COLUMNS
 from airguard.features.split import load_dataset
 from airguard.models.linear import predict_concentration, regression_path
+from airguard.models.linear_baseline import predict_linear
 from airguard.models.trees import _changed_row, model_path
 
 TREE_MODELS = ("tree_multi", "rf_multi", "rf_single")
@@ -140,7 +141,10 @@ def baseline_guesses(root, station, time, horizon, conditions) -> pd.DataFrame:
     for pollutant in POLLUTANTS:
         for name in ("persistence", "same_hour"):
             base = _baseline_value(root, station, time, horizon, pollutant, name)
-            value = float(conditions[pollutant]) if name == "persistence" and pollutant in conditions else base
+            same_hour_uses_issue = name == "same_hour" and horizon == 24
+            # Ở +24 giờ, giờ nguồn của same_hour chính là giờ phát.
+            follows_condition = name == "persistence" or same_hour_uses_issue
+            value = float(conditions[pollutant]) if follows_condition and pollutant in conditions else base
             rows.append({"model": name, "pollutant": pollutant, "base": base, "value": value})
     return pd.DataFrame(rows, columns=["model", "pollutant", "base", "value"])
 
@@ -163,6 +167,14 @@ def model_guesses(
         for index, pollutant in enumerate(POLLUTANTS):
             rows.append({"model": name, "pollutant": pollutant,
                          "base": float(values[0, index]), "value": float(values[1, index])})
+    linear_path = Path(root) / "models" / "linear.json"
+    bundle = _read_json(str(linear_path))
+    linear = predict_linear(original.astype(float), bundle)
+    columns = [f"y_{p}_{horizon}h" for p in POLLUTANTS]
+    linear_values = np.maximum(linear[columns].to_numpy(dtype=float), 0)
+    for index, pollutant in enumerate(POLLUTANTS):
+        rows.append({"model": "linear", "pollutant": pollutant,
+                     "base": float(linear_values[0, index]), "value": float(linear_values[1, index])})
     baselines = baseline_guesses(root, station, local_time(issued_at), horizon, conditions)
     return pd.concat([pd.DataFrame(rows), baselines], ignore_index=True)
 
