@@ -34,15 +34,14 @@ def forecast_chart(
     pollutant: str,
     *,
     selected: int,
-    truth: pd.DataFrame | None = None,
+    past: pd.DataFrame | None = None,
 ) -> dict[str, Any]:
-    """Số đo 24 giờ qua, dự báo ở từng mốc và khoảng dao động của một chất.
+    """Số đo đến hiện tại, dự báo tương lai và dự báo cũ đã tới giờ đích.
 
     Điểm của mốc ``selected`` được vẽ nổi, hai mốc còn lại mờ đi.
 
-    ``forecast`` là kết quả của ``data.forecast_at``. ``truth`` (cột ``time`` và
-    tên chất) là số thật sau thời điểm dự báo, chỉ dùng khi phát lại. Số đo bị
-    nghi lỗi trong ``history`` được khoanh lại.
+    ``past`` chứa dự báo đã phát hành từ ngày bắt đầu phát lại.
+    Số đo bị nghi lỗi trong ``history`` được khoanh lại.
     """
     color = pollutant_color(pollutant)
     now = history["time"].iloc[-1]
@@ -123,17 +122,21 @@ def forecast_chart(
             "z": 4,
         }
     )
-    if truth is not None and len(truth):
-        series.append(
-            {
-                "type": "line",
-                "name": "Số thật, hiện sau",
-                "data": pairs([now, *truth["time"]], [current, *truth[pollutant]]),
-                "showSymbol": False,
-                "itemStyle": {"color": theme("grayColor")},
-                "lineStyle": {"color": theme("grayColor"), "width": 2, "type": "dotted"},
-            }
-        )
+    if past is not None and len(past):
+        previous = past.loc[
+            past.pollutant.eq(pollutant) & past.horizon.eq(selected)
+        ].copy()
+        previous["target"] = previous.issued_at + pd.to_timedelta(previous.horizon, unit="h")
+        grid = pd.date_range(max(now - pd.Timedelta(hours=24), history["time"].iloc[0]), now, freq="h")
+        previous = previous.set_index("target")
+        values = previous["value"].reindex(grid)
+        if values.notna().any():
+            series.append({
+                "type": "line", "name": "Dự báo trước đó",
+                "data": pairs(grid, values), "symbol": "circle", "symbolSize": 5,
+                "showSymbol": True, "itemStyle": {"color": color},
+                "lineStyle": {"color": color, "width": 1.5, "type": "dotted"},
+            })
     odd = [item for item in ui.anomalies(history) if item["name"] == POLLUTANTS[pollutant]]
     if odd:
         series.append(

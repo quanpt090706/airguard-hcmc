@@ -13,7 +13,7 @@ from streamlit.testing.v1 import AppTest
 
 APP = Path(__file__).resolve().parents[1] / "app"
 sys.path.insert(0, str(APP))
-from utils import data, ui  # noqa: E402
+from utils import charts, data, ui  # noqa: E402
 
 PAGES = ["forecast", "replay", "what_if", "compare"]
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,6 +104,66 @@ def test_replay_play_ticks_once_and_stops_at_end():
     at.run()
     assert position(at) == end
     assert at.session_state["replay_playing"] is False
+
+
+def test_replay_chart_hides_future_measurements(monkeypatch):
+    options = []
+    original = charts.forecast_chart
+
+    def capture(*args, **kwargs):
+        options.append(original(*args, **kwargs))
+        return options[-1]
+
+    monkeypatch.setattr(charts, "forecast_chart", capture)
+    at = open_page("replay")
+    at.sidebar.selectbox(key="station").select(4).run()
+    at.sidebar.segmented_control(key="horizon").set_value(6).run()
+    target = "2021-06-30T16:00:00"
+    for hour in (10, 16, 15):  # Dừng ở 10h, tiến tới 16h rồi lùi về 15h
+        now = datetime(2021, 6, 30, hour)
+        at.slider(key="replay_time").set_value(now).run()
+        assert not at.exception
+        points = {}
+        for series in options[-1]["series"]:
+            pairs = [p["value"] if isinstance(p, dict) else p for p in series["data"]]
+            points.setdefault(series["name"], []).extend(pairs)
+        for name, pairs in points.items():
+            if name not in ("Dự báo", ui.BAND):
+                assert all(datetime.fromisoformat(time) <= now for time, _ in pairs), name
+        seen = [value for pairs in points.values() for _, value in pairs]
+        if hour == 16:
+            assert [target, 156.0] in points["Số đo"]
+            assert [target, 19.9] in points["Dự báo trước đó"]
+        else:
+            assert 156.0 not in seen
+        if hour == 10:
+            assert [target, 19.9] in points["Dự báo"]
+
+
+def test_replay_mae_uses_only_targets_reached_by_clock():
+    at = open_page("replay")
+    start = pd.Timestamp("2021-06-30")
+    at.sidebar.date_input(key="replay_start").set_value(start.date()).run()
+    at.sidebar.segmented_control(key="horizon").set_value(6).run()
+    observations = data.observations(4).set_index("time")
+    forecasts = data.forecasts(4)
+    for hour in (10, 15, 16):
+        moment = start + pd.Timedelta(hours=hour)
+        at.slider(key="replay_time").set_value(moment.to_pydatetime()).run()
+        table = at.dataframe[0].value
+        eligible = forecasts.loc[
+            forecasts.horizon.eq(6) & forecasts.issued_at.ge(start)
+            & (forecasts.issued_at + pd.Timedelta(hours=6) <= moment)
+        ]
+        for pollutant, name in POLLUTANTS.items():
+            rows = eligible.loc[eligible.pollutant.eq(pollutant)]
+            target = rows.issued_at + pd.Timedelta(hours=6)
+            actual = observations[pollutant].reindex(target).to_numpy()
+            keep = (observations.anomaly.reindex(target).to_numpy() != pollutant) & ~np.isnan(actual)
+            expected = np.abs(rows.value.to_numpy() - actual)[keep].mean()
+            baseline = np.abs(rows.baseline.to_numpy() - actual)[keep].mean()
+            assert table.loc[name, "Model"] == ui.number(expected, 1)
+            assert table.loc[name, "Giữ số hiện tại"] == ui.number(baseline, 1)
 
 
 def test_replay_start_day_resets_position_and_error_table():

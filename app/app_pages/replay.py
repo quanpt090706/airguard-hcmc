@@ -81,8 +81,8 @@ def replay_view(station: int, start: pd.Timestamp, end: pd.Timestamp, horizon: i
 
     history = data.history(station, pos)
     forecast = data.forecast_at(station, pos)
-    obs = data.observations(station)
-    future = obs[(obs["time"] > pos) & (obs["time"] <= pos + 24 * HOUR)]
+    issued = data.forecasts(station)
+    past = issued[issued["issued_at"] >= start]
 
     chart_col, side_col = st.columns([2, 1])
     with chart_col.container(border=True, height="stretch"):
@@ -90,13 +90,13 @@ def replay_view(station: int, start: pd.Timestamp, end: pd.Timestamp, horizon: i
         pollutant = ui.pollutant_picker(
             ui.card_header(
                 f"{shown}: dự báo và số thật",
-                f"Đường chấm là số thật, hiện ra khi thời gian chạy tới. Nét đứt chỉ nối các mốc dự báo. {UNIT}",
+                f"Số đo chỉ hiện đến giờ đang phát. Đường chấm là dự báo mốc {horizon} giờ đã phát trước đó. {UNIT}",
             )
         )
         st.echarts_chart(
-            charts.forecast_chart(history, forecast, pollutant, selected=horizon, truth=future),
+            charts.forecast_chart(history, forecast, pollutant, selected=horizon, past=past),
             height=CHART_HEIGHT,
-            alt=f"{POLLUTANTS[pollutant]}: số đo, dự báo và số thật sau thời điểm đang phát",
+            alt=f"{POLLUTANTS[pollutant]}: số đo đến hiện tại, dự báo tương lai và dự báo trước đó đã tới giờ đích",
         )
 
     with side_col:
