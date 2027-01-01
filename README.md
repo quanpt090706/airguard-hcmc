@@ -131,6 +131,7 @@ Các bài kiểm thử mở cả bốn trang bằng Streamlit AppTest, kiểm tr
 | [02 · Kiến trúc và dữ liệu](docs/02_kien_truc_va_du_lieu.md) | Luồng xử lý, dữ liệu, model, đánh giá, file trao đổi và người phụ trách. |
 | [03 · Quy ước chia tập](docs/03_quy_uoc_chia_tap.md) | Mốc chia, thứ tự đặc trưng và cách lấy mẫu chung. |
 | [04 · Giải thích code phần hồi quy, đánh giá và dashboard](docs/04_giai_thich_code_tv3.md) | Luồng chạy, việc của từng hàm và câu hỏi thường gặp. |
+| [07 · Đánh giá mở rộng 2022](docs/07_danh_gia_2022.md) | Điểm hai kỳ trên bốn trạm, kiểm chứng RF mới cho PM2.5 và đề xuất. |
 
 ## Nguồn dữ liệu
 
