@@ -20,9 +20,8 @@ SLIDERS = {
 assert set(SLIDERS) == set(data.CONDITIONS)
 
 
-def actual_values(station: int, now: pd.Timestamp) -> dict[str, float]:
-    """Giá trị thật lúc ``now``, làm tròn một chữ số như số hiển thị."""
-    row = data.observations(station).set_index("time").loc[now]
+def slider_defaults(row: dict[str, float]) -> dict[str, float]:
+    """Làm tròn riêng giá trị hiển thị, giữ số đo gốc để kiểm tra phạm vi Train."""
     out = {}
     for key, (_, _, low, high, _) in SLIDERS.items():
         value = min(max(float(row[key]), low), high)
@@ -39,8 +38,8 @@ def unusual(station: int, values: dict[str, float]) -> list[str]:
         if not low <= value <= high:
             name, unit = SLIDERS[key][:2]
             out.append(
-                f"{name} {ui.number(value, 1)} {unit} nằm ngoài khoảng trong dữ liệu Train của trạm này "
-                f"({ui.number(low, 1)} – {ui.number(high, 1)}). Dự báo kém tin cậy."
+                f"{name} {ui.number(value, 2)} {unit} nằm ngoài khoảng trong dữ liệu Train của trạm này "
+                f"({ui.number(low, 2)} – {ui.number(high, 2)}). Dự báo kém tin cậy."
             )
     if values["rain"] >= 2 and values["humidity"] < 60:
         out.append("Có mưa mà độ ẩm dưới 60% là tổ hợp hiếm gặp. Dự báo kém tin cậy.")
@@ -91,7 +90,9 @@ with st.sidebar:
 if ui.forecast_notice(station, now):
     st.stop()
 
-base = actual_values(station, now)
+history = data.history(station, now)
+observed = {key: float(history[key].iloc[-1]) for key in SLIDERS}
+base = slider_defaults(observed)
 context = (station, now)
 if st.session_state.get("wi_context") != context or any(f"wi_{k}" not in st.session_state for k in base):
     st.session_state["wi_context"] = context
@@ -121,7 +122,6 @@ ui.page_header(
     ":material/tune:",
 )
 
-history = data.history(station, now)
 # Chỉ gửi điều kiện đã đổi, phần còn lại model dùng số thật.
 changed = {k: st.session_state[f"wi_{k}"] for k in base if abs(st.session_state[f"wi_{k}"] - base[k]) > 1e-9}
 journey = data.journey(station, now, horizon, changed)
@@ -148,7 +148,7 @@ with st.container(horizontal=True, vertical_alignment="center"):
 
 if history["anomaly"].iloc[-1] == "pm25":
     st.warning("Số đo PM2.5 giờ này cao bất thường, cần kiểm tra.", icon=":material/warning:")
-for text in unusual(station, {k: st.session_state[f"wi_{k}"] for k in base}):
+for text in unusual(station, observed | changed):
     st.warning(text, icon=":material/report:")
 
 journey_view.show_step(step, journey, is_changed=bool(changed))

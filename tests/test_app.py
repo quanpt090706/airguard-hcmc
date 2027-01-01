@@ -249,6 +249,26 @@ def test_what_if_warns_outside_train_range():
         assert any("PM2.5" in w.value and "Train" in w.value for w in at.warning) is warned
 
 
+@pytest.mark.parametrize(("station", "day", "hour", "shown", "outside", "bound"), [
+    (2, 25, 0, 4.6, 4.7, "4,58"),
+    (6, 13, 10, 0.2, 0.1, "0,22"),
+])
+def test_what_if_checks_unrounded_wind_until_edited(station, day, hour, shown, outside, bound):
+    at = open_page("what_if")
+    at.session_state["station"] = station
+    at.session_state["day"] = date(2021, 7, day)
+    at.session_state["hour"] = hour
+    at.run()
+    wind = at.sidebar.slider(key="wi_wind_speed")
+    assert wind.value == shown
+    assert not any("Tốc độ gió" in w.value for w in at.warning)
+    wind.set_value(outside).run()
+    assert any("Tốc độ gió" in w.value and bound in w.value for w in at.warning)
+    click(at, "Đặt lại")
+    assert not at.exception
+    assert not any("Tốc độ gió" in w.value for w in at.warning)
+
+
 def test_what_if_sliders_cover_every_test_sample():
     at = open_page("what_if")
     samples = pd.read_parquet(ROOT / "data" / "processed" / "samples.parquet")
@@ -427,7 +447,11 @@ def test_missing_files_show_command(monkeypatch):
     monkeypatch.setattr(data, "missing_files", lambda: ["models/ridge_1h.joblib"])
     at = AppTest.from_file(str(APP / "streamlit_app.py"), default_timeout=30).run()
     assert not at.exception
-    assert any("python -m airguard.evaluation.run" in item.value for item in at.code)
+    commands = at.code[0].value.splitlines()
+    split = commands.index("python -m airguard.features.split")
+    fit = commands.index("python -m airguard.models.linear_baseline")
+    predict = commands.index("python -m airguard.models.linear_baseline --test")
+    assert split < fit < predict < commands.index("python -m airguard.evaluation.run")
     assert any("models/ridge_1h.joblib" in item.value for item in at.markdown)
 
 
