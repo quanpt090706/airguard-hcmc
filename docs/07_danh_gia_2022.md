@@ -16,7 +16,8 @@ Phụ trách: Hoàng Anh (TV3), [Issue #10](https://github.com/quanpt090706/airg
 - Cùng bốn trạm 2, 3, 4, 6: 2.986 mẫu kỳ 01/06–27/07/2021 và 4.711 mẫu kỳ 01/04–21/06/2022. Mỗi phương pháp có 26.874 và 42.399 dự báo.
 - Chỉ suy luận bằng mô hình, bộ chuẩn hóa, trọng số phối hợp và độ rộng khoảng đã lưu. Linear được chặn tại 0 khi chấm, file gốc giữ nguyên.
 - Mã RF mới lấy từ [PR #8](https://github.com/quanpt090706/airguard-hcmc/pull/8), commit `29ee5d1d319177fb67acc5602eaadaa8eba4100f`. Hai file `.joblib` không có trong Git nên được dựng lại bằng lệnh của Long.
-- Trước khi chấm, chương trình đòi dự báo 2021 sáu trạm khớp dự báo nhóm đã lưu và bảng `issue6_test.csv` của #8, sai khác tối đa khoảng 10⁻⁶. Sau đó kiểm tra đủ khóa, không trùng và nhãn khớp.
+- Trước khi chấm, chương trình kiểm tra dự báo Test 2021 trên cả sáu trạm. Từng file phải có đủ mô hình dự kiến và mỗi mô hình phải có đúng một dự báo cho mỗi khóa gồm trạm, giờ phát, chất, mốc và tập dữ liệu. Nhãn phải khớp dữ liệu gốc trong phạm vi 10⁻⁹. Dự báo phải hữu hạn và khớp từng dòng với kết quả lưu cục bộ trong phạm vi 10⁻⁶ µg/m³.
+- Với PM2.5, chương trình còn so sánh số mẫu, MAE, RMSE và R² với bảng Test đã công bố trong PR #8. Các ngưỡng đối chiếu được mô tả ở [phần tái lập](#tái-lập).
 - Dòng gộp tính từ từng dự báo, không lấy trung bình R² các trạm.
 
 ## 1. Mười phương pháp, 2021 → 2022
@@ -193,7 +194,12 @@ python -m airguard.evaluation.temporal
 python -m pytest -q tests/test_temporal_evaluation.py
 ```
 
-`experiment_pm25` ghi lại `reports/issue6_*.csv`; khác biệt chỉ ở mức làm tròn khoảng 10⁻¹⁴. Nếu Git báo các file này thay đổi, có thể khôi phục bằng `git checkout -- reports/issue6_*`.
+Lệnh `experiment_pm25` ghi kết quả lần chạy vào `data/processed/issue6_reports/` và dự báo từng dòng vào `data/processed/issue6_test_predictions.parquet`. Hai file đối chứng `reports/issue6_test.csv` và `reports/issue6_config.json` phải giữ nguyên như trong PR #8. Nếu từng chạy phiên bản cũ, dùng `git diff 29ee5d1 -- reports/issue6_test.csv reports/issue6_config.json` để kiểm tra thay đổi trước khi đối chiếu.
+
+Khi huấn luyện lại RF trên máy khác, MAE ở +6h trong một lần chạy là 5,603723 µg/m³ so với 5,602737 µg/m³ trong bảng gốc. Sai lệch tuyệt đối lớn nhất quan sát được qua hai mốc trong lần chạy này là 0,000986 với MAE, 0,000631 với RMSE và 0,000137 với R².
+
+- Nếu bất kỳ chỉ số RF nào lệch quá 10⁻⁶, chương trình báo độ lệch. Chương trình dừng nếu MAE hoặc RMSE lệch quá 0,002 µg/m³ hoặc R² lệch quá 0,0005. Đây là ngưỡng kỹ thuật của dự án dựa trên lần chạy lại, không phải tiêu chí đánh giá chất lượng mô hình.
+- Hai đối chứng nền 24 giờ và lịch sử 28 ngày vẫn dùng giới hạn 10⁻⁶ cho từng chỉ số. Khi vượt giới hạn, kiểm tra phiên bản thư viện, dữ liệu và cấu hình đã chọn trước khi chấm lại.
 
 | File trong `reports/temporal/` | Nội dung |
 | --- | --- |

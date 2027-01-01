@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import warnings
 from pathlib import Path
 
 import joblib
@@ -42,10 +43,18 @@ PM25_MODELS = (RF_OLD, RF_NEW, BASE_24H, LONG_28D)
 PM25_HORIZONS = (6, 24)
 HIGH_QUANTILE = 0.95
 REFERENCES = ("persistence", "same_hour", "linear")
+STORED_MODELS = {
+    "tree_predictions": ("tree_multi", "rf_multi", "rf_single", RF_OLD, "persistence", "same_hour"),
+    "regression_predictions": ("ridge", "lasso", "svr"),
+}
+# Ngưỡng tuyệt đối cho MAE, RMSE (µg/m³) và R² khi huấn luyện lại RF trên máy khác.
+RF_SCORE_ATOL = (0.002, 0.002, 0.0005)
 
 
 def check_forecasts(frame: pd.DataFrame, truth: pd.DataFrame, models: tuple) -> None:
     """Mỗi model phải phủ đúng mọi khóa của truth, không trùng và khớp nhãn."""
+    if frame.model.isna().any() or frame.model.eq("").any():
+        raise ValueError("Tên model trống")
     if set(frame.model) != set(models):
         raise ValueError(f"Sai tập model: {sorted(set(frame.model) ^ set(models))}")
     for model, part in frame.groupby("model"):
@@ -259,29 +268,75 @@ def daily_gain(frame: pd.DataFrame, draws: int = 2000, seed: int = 42) -> pd.Dat
     return pd.DataFrame(rows)
 
 
-def _check_reproduced(root: Path, saved: pd.DataFrame, candidates: pd.DataFrame) -> None:
-    """Dự báo 2021 sáu trạm phải khớp file nhóm đã chấm và bảng của PR #8."""
+def _check_stored(
+    name: str, stored: pd.DataFrame, reproduced: pd.DataFrame, truth: pd.DataFrame, models: tuple,
+) -> None:
+    """So từng dự báo với file cục bộ, kể cả khi các dòng có thứ tự khác nhau."""
+    stored = stored.loc[stored.split.eq(PERIOD_2021), COLUMNS]
+    try:
+        check_forecasts(stored, truth, models)
+    except ValueError as exc:
+        raise ValueError(f"{name}: {exc}") from exc
+    joined = reproduced.merge(
+        stored, on=[*ROW_KEYS, "model"], how="outer", validate="one_to_one",
+        suffixes=("", "_stored"), indicator=True,
+    )
+    if joined._merge.ne("both").any():
+        raise ValueError(f"{name}: thiếu hoặc thừa khóa khi tái lập")
+    if not np.allclose(joined.y_true, joined.y_true_stored, rtol=0, atol=1e-9):
+        raise ValueError(f"{name}: nhãn không khớp khi tái lập")
+    if not np.allclose(joined.y_pred, joined.y_pred_stored, rtol=0, atol=1e-6):
+        raise ValueError(f"Model đã lưu không tái tạo được {name}")
+
+
+def _check_scores(model: str, horizon: int, actual: np.ndarray, expected: np.ndarray) -> None:
+    """Chỉ cho phép RF huấn luyện lại lệch nhẹ so với bảng công bố."""
+    if np.allclose(actual, expected, rtol=0, atol=1e-6):
+        return
+    delta = np.abs(actual - expected)
+    message = f"{model} +{horizon}h lệch bảng PR #8 (MAE, RMSE, R²): {delta}"
+    if model != RF_NEW or not np.allclose(actual, expected, rtol=0, atol=RF_SCORE_ATOL):
+        raise ValueError(message)
+    warnings.warn(message, stacklevel=2)
+
+
+def _check_reproduced(
+    root: Path, saved: pd.DataFrame, candidates: pd.DataFrame, truth: pd.DataFrame,
+) -> None:
+    """So với dự báo cục bộ từng dòng và bảng Test sáu trạm đã công bố ở PR #8."""
     processed = root / "data" / "processed"
-    for name in ("tree_predictions", "regression_predictions"):
-        stored = pd.read_parquet(processed / f"{name}.parquet")
-        stored = stored.loc[stored.split.eq(PERIOD_2021)]
-        joined = saved.merge(stored, on=[*ROW_KEYS, "model"], suffixes=("", "_stored"))
-        if joined.empty or not np.allclose(joined.y_pred, joined.y_pred_stored, rtol=0, atol=1e-6):
-            raise ValueError(f"Model đã lưu không tái tạo được {name}.parquet")
+    for name, models in STORED_MODELS.items():
+        _check_stored(
+            name, pd.read_parquet(processed / f"{name}.parquet"),
+            saved.loc[saved.model.isin(models)], truth, models,
+        )
+
     published = pd.read_csv(root / "reports" / "issue6_test.csv")
     config = json.loads((root / "reports" / "issue6_config.json").read_text(encoding="utf-8"))
     chosen = {c["horizon"]: c["model"] for c in config["choices_before_test"]}
-    for (model, horizon), part in candidates.groupby(["model", "horizon"]):
-        name = {
-            RF_NEW: chosen[horizon], BASE_24H: "issue6_baseline", LONG_28D: "long_history_28d",
-        }[model]
-        expected = published.loc[
-            published.model.eq(name) & published.horizon.eq(horizon)
-            & published.pollutant.eq("pm25"), ["mae", "rmse", "r2"],
-        ].to_numpy()
-        actual = list(regression_metrics(part.y_true, part.y_pred).values())
-        if expected.shape != (1, 3) or not np.allclose(expected[0], actual, rtol=0, atol=1e-6):
-            raise ValueError(f"{model} +{horizon}h không khớp bảng PR #8")
+    local = pd.read_parquet(processed / "issue6_test_predictions.parquet")
+    for horizon in PM25_HORIZONS:
+        names = {chosen[horizon]: RF_NEW, "issue6_baseline": BASE_24H, "long_history_28d": LONG_28D}
+        stored = local.loc[
+            local.pollutant.eq("pm25") & local.horizon.eq(horizon) & local.model.isin(names)
+        ].copy()
+        stored["model"] = stored.model.map(names)
+        part = candidates.loc[candidates.horizon.eq(horizon)]
+        _check_stored(
+            f"issue6_test_predictions +{horizon}h", stored, part,
+            truth.loc[truth.pollutant.eq("pm25") & truth.horizon.eq(horizon)], tuple(names.values()),
+        )
+        for name, model in names.items():
+            rows = part.loc[part.model.eq(model)]
+            expected = published.loc[
+                published.section.eq("test") & published.model.eq(name) & published.horizon.eq(horizon)
+                & published.pollutant.eq("pm25") & published.n.eq(len(rows)), ["mae", "rmse", "r2"],
+            ]
+            if len(expected) != 1:
+                raise ValueError(f"{name} +{horizon}h thiếu hoặc trùng điểm Test trong bảng PR #8")
+            metrics = regression_metrics(rows.y_true, rows.y_pred)
+            actual = np.array([metrics[key] for key in expected.columns])
+            _check_scores(model, horizon, actual, expected.iloc[0].to_numpy())
 
 
 def load_periods(root: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -308,11 +363,9 @@ def load_periods(root: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
 def run(root: Path) -> None:
     samples, full_test, references = load_periods(root)
-    _check_reproduced(
-        root,
-        predict_saved_models(root, full_test, references),
-        predict_pm25_candidates(root, full_test),
-    )
+    baselines = references.loc[references.split.eq(PERIOD_2021) & references.model.ne("linear")]
+    saved = pd.concat([predict_saved_models(root, full_test, references), baselines], ignore_index=True)
+    _check_reproduced(root, saved, predict_pm25_candidates(root, full_test), truth_table(full_test))
 
     truth = truth_table(samples)
     frame = pd.concat([

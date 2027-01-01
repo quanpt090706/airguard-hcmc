@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from airguard.evaluation.temporal import (
-    BASE_24H, LONG_28D, RF_NEW, RF_OLD, add_frozen_intervals, check_forecasts,
+    BASE_24H, LONG_28D, RF_NEW, RF_OLD, _check_scores, _check_stored, add_frozen_intervals, check_forecasts,
     compare_periods, daily_gain, score, score_high,
 )
 
@@ -44,6 +44,49 @@ def test_check_rejects_damaged_forecasts(damage, message):
     frame = _frame()
     with pytest.raises(ValueError, match=message):
         check_forecasts(damage(frame), _truth(frame), ("m",))
+
+
+def test_stored_matches_by_key_only_on_test():
+    stored = pd.concat([_frame("ridge"), _frame("svr")], ignore_index=True)
+    truth = _truth(_frame().query("split == 'test'"))
+    test = stored.query("split == 'test'").iloc[::-1]
+    _check_stored("regression_predictions", stored, test, truth, ("ridge", "svr"))
+
+
+@pytest.mark.parametrize("damage, message", [
+    (lambda f: f.iloc[:1].assign(y_true=9999), "Sai tập model"),
+    (lambda f: f.assign(model=pd.NA), "Tên model trống"),
+    (lambda f: f.iloc[1:], "thiếu hoặc thừa"),
+    (lambda f: pd.concat([f, f.iloc[:1]]), "trùng khóa"),
+    (lambda f: f.assign(y_true=9999), "nhãn không khớp"),
+    (lambda f: f.assign(y_pred=np.inf), "không hữu hạn"),
+    (lambda f: f.assign(y_pred=f.y_pred + 0.001), "không tái tạo"),
+])
+def test_stored_rejects_incomplete_or_incorrect_reference(damage, message):
+    stored = pd.concat([_frame("ridge"), _frame("svr")], ignore_index=True)
+    truth = _truth(_frame().query("split == 'test'"))
+    test = stored.query("split == 'test'")
+    with pytest.raises(ValueError, match=message):
+        _check_stored("regression_predictions", damage(test), test, truth, ("ridge", "svr"))
+
+
+def test_reproduction_must_cover_reference_even_when_all_remaining_predictions_match():
+    stored = _frame("tree_multi").query("split == 'test'")
+    with pytest.raises(ValueError, match="thiếu hoặc thừa"):
+        _check_stored("tree_predictions", stored, stored.iloc[1:], _truth(stored), ("tree_multi",))
+
+
+def test_published_scores_only_allow_small_rf_drift_with_warning():
+    published = np.array([5.602737, 9.058808, 0.013921])
+    rerun = np.array([5.603723, 9.058177, 0.014059])
+    _check_scores(RF_NEW, 6, published, published)
+    with pytest.warns(UserWarning, match="lệch bảng PR #8"):
+        _check_scores(RF_NEW, 6, rerun, published)
+    with pytest.raises(ValueError, match="lệch bảng PR #8"):
+        _check_scores(BASE_24H, 6, rerun, published)
+    for delta in ([0.003, 0, 0], [0, 0.003, 0], [0, 0, 0.0006]):
+        with pytest.raises(ValueError, match="lệch bảng PR #8"):
+            _check_scores(RF_NEW, 6, published + delta, published)
 
 
 def test_pooled_r2_comes_from_forecasts_not_station_average():

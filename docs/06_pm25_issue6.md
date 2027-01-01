@@ -40,7 +40,7 @@ $env:PYTHONPATH = 'src'
 .\.venv\Scripts\python -m pytest -q tests/test_pm25_residual.py
 ```
 
-Lệnh đầu ghi `reports/issue6_*.csv`, `reports/issue6_config.json`, dự báo cục bộ và hai file `models/pm25_issue6_{6,24}h.joblib`. Model/joblib và dữ liệu xử lý bị Git bỏ qua, cần tái tạo trên máy chạy. Báo cáo đi kèm được tạo với scikit-learn 1.10.0; phiên bản được ghi tự động trong `issue6_config.json`.
+Lệnh đầu ghi các bảng CSV và `issue6_config.json` của lần chạy vào `data/processed/issue6_reports/`. Các bảng trong `reports/` là kết quả đã công bố của PR #8, dùng để đối chiếu khi [đánh giá mở rộng](07_danh_gia_2022.md). Lệnh cũng tạo `data/processed/issue6_test_predictions.parquet` và hai file `models/pm25_issue6_{6,24}h.joblib`. Git bỏ qua các file cục bộ này. Nhóm dùng scikit-learn 1.10.0 để tạo bảng công bố. Mỗi lần chạy ghi phiên bản thực tế vào `issue6_config.json`.
 
 ```python
 import joblib
