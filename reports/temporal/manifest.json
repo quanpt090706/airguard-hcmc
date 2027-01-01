@@ -1,0 +1,54 @@
+{
+  "rf_new_commit": "29ee5d1d319177fb67acc5602eaadaa8eba4100f",
+  "scikit_learn": "1.10.0",
+  "stations": [
+    2,
+    3,
+    4,
+    6
+  ],
+  "samples": {
+    "2021": 2986,
+    "2022": 4711
+  },
+  "forecasts_per_model": {
+    "2022": 42399,
+    "2021": 26874
+  },
+  "high_quantile": 0.95,
+  "model_sha256": {
+    "lasso_1h.joblib": "b7260f17aeb5f3b60881e183f2e8c2a4c2a4d2b4c2cf0d7b40bd8c0dc0586716",
+    "lasso_24h.joblib": "240809eaf8ea81f2e7ed0a8aed6444ade6a1c0faa939d08bfa830b6af9e53273",
+    "lasso_6h.joblib": "4ed42cc89336c32ddad42d817e8be8f64053a998a30f27a041227b467a3f34cf",
+    "pm25_issue6_24h.joblib": "52e7ae439958f354e21e6dfec989a8f5abaa2397fd4fc1c868389f59496c8231",
+    "pm25_issue6_6h.joblib": "28cd210e86ce1160218c78b48535dd3808c2a5acb3d5edd11b12a2173b545829",
+    "rf_multi_1h.joblib": "cfc85f1e2a0c73bd84a582faaa7d3285f0dd6cff3e3b020eb8b9d6b3834777d5",
+    "rf_multi_24h.joblib": "569cee7b56eafe871422d4a3cfc111c33752d1381b85e2423b40c3b91d85492e",
+    "rf_multi_6h.joblib": "875c264d0150942b74b766f772e4250ff66af25a5a9b553b2e656562a13e4b3b",
+    "rf_single_1h_no2.joblib": "6e0f4bfaedc407d9742f0e52e7265338d84a549c71682f4eacb2bc1c9ae3ab85",
+    "rf_single_1h_o3.joblib": "498c9ce4985d063f67f240099a7e99470f319d008a4e4ea185d84ab367305a45",
+    "rf_single_1h_pm25.joblib": "e8bef5f3386a180f1192f372f7da69545e6cd36e7f1ddf9d0d1757625994f2c6",
+    "rf_single_24h_no2.joblib": "8ed3a95dc1b2ed14891eabac4e1cf284a1707b029d43829cc97653e7ecb6f861",
+    "rf_single_24h_o3.joblib": "cb1c72c7b3c17f1be1f724f6af4b35bf736e3b17561e51f081b8995f1cba9043",
+    "rf_single_24h_pm25.joblib": "b70d30c9c6d0289c9e25fdf565d46a435334130576ea3e646c9da65e0f4675c6",
+    "rf_single_6h_no2.joblib": "1fe3303f9e556c8c551681a791fc83f9c5f6011e9b36463375a66059c6a34daf",
+    "rf_single_6h_o3.joblib": "9a1853d38cb8745d18824049ca61d73037f5d3f20dd71002c41d69473a4d124d",
+    "rf_single_6h_pm25.joblib": "633d5c31dcfc7450be4e781fdd31556495102f8997eaafff000426beabc74bda",
+    "ridge_1h.joblib": "01d49e3469081e4bee87a9b6732dc7daca484004d3233a93d5b79297cc5bf1a4",
+    "ridge_24h.joblib": "e617a55ebd48555391cda15b42012dbc3c3888888a92434296b626a04399173d",
+    "ridge_6h.joblib": "3af2e5a2a6dde0471bd2304a6cf0fcdb7d8883d2f5e37b03bba105704e97c6e2",
+    "svr_1h_no2.joblib": "13f1b151431c840e434203abf547bc1f0e78c602f18bf9610d21474e58a911b0",
+    "svr_1h_o3.joblib": "2fc8287b5f006abd8518d54a18206aadece9533e76655247041d82697df7b169",
+    "svr_1h_pm25.joblib": "778979fdc6f8f390fa377edc7523e855a7c7e6586fd088dd9dd7c7bd39694234",
+    "svr_24h_no2.joblib": "d2aa41b493eade05509155333f7df16b4cb6c096294fd3f52518d8f1ee645a21",
+    "svr_24h_o3.joblib": "86a9aa1ee8d540cbad8ddb6b43711abddefb09682f0a1740eddd2767cde006cc",
+    "svr_24h_pm25.joblib": "c028ff42b9d29e02db58ebc0f628e9d48e595e8be22ce41a8ff564d47fd813bc",
+    "svr_6h_no2.joblib": "a7f66e9ae07e7105dbad50b9315e9129eddcd8db92200912685a7617617832ae",
+    "svr_6h_o3.joblib": "9a46d6ec74399047475d5e01c4e4176e2d9703901ce311b9d4d4e021ca0ee32f",
+    "svr_6h_pm25.joblib": "ad362e9fe19f30b6602bfabcc0c918147237bd47d8363c150da53d66ba9ea938",
+    "tree_multi_1h.joblib": "e0b42414346fba8c3d4116d377b934e4865adf988b537240195da467cdbf1366",
+    "tree_multi_24h.joblib": "d1e5c8e0408046a47dca040f789442665eff9ca244bc3a3fa0b562158f064500",
+    "tree_multi_6h.joblib": "426123f058de203ce10d93ed18599b9b96a75a2dae44478c2a529ffe2f64c312",
+    "linear.json": "5a5343f2825cc6decd6d1b123331653f82cbed6bd50230397c77a899dec1bf61"
+  }
+}

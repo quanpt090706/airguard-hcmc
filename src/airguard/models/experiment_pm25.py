@@ -671,7 +671,8 @@ def run(root: Path) -> None:
             models_dir / f"pm25_issue6_{horizon}h.joblib",
         )
 
-    reports = root / "reports"
+    # Keep the published PR #8 scores intact for the independent temporal check.
+    reports = processed / "issue6_reports"
     reports.mkdir(exist_ok=True)
     pd.DataFrame(cv_records).to_csv(reports / "issue6_cv.csv", index=False)
     selection_scores.to_csv(reports / "issue6_selection.csv", index=False)
