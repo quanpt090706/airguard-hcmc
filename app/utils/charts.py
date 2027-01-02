@@ -147,9 +147,12 @@ def forecast_chart(
         previous = previous.set_index("target")
         values = previous["value"].reindex(grid)
         if values.notna().any():
+            # Chỉ một chấm ở đầu đường; chấm ở mọi giờ sẽ rối mắt khi biểu đồ trôi.
+            *older, head = hourly(grid, values)
+            tip = head if isinstance(head, dict) else {"value": head}
             series.append({
                 "type": "line", "name": "Dự báo trước đó",
-                "data": hourly(grid, values), "symbol": "circle", "symbolSize": 5,
+                "data": [*older, {**tip, "symbol": "circle", "symbolSize": 8}], "symbol": "none",
                 "showSymbol": True, "itemStyle": {"color": color},
                 "lineStyle": {"color": color, "width": 1.5, "type": "dotted"},
             })

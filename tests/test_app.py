@@ -163,6 +163,10 @@ def test_replay_chart_slides_between_hours():
     assert len(shared) == 24
     assert all(before[key] == after[key] for key in shared)
     assert after[now.isoformat()] == before["now"]
+    # Đường dự báo trước đó chỉ có một chấm, ở giờ hiện tại.
+    past = next(s for s in option["series"] if s["name"] == "Dự báo trước đó")
+    assert past["symbol"] == "none"
+    assert [p["id"] for p in past["data"] if "symbol" in p] == ["now"]
 
 
 def test_replay_mae_uses_only_targets_reached_by_clock():
