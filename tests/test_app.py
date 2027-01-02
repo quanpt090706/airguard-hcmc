@@ -41,7 +41,7 @@ def test_page_opens(page):
     assert not open_page(page).exception
 
 
-@pytest.mark.parametrize("page", PAGES)
+@pytest.mark.parametrize("page", [page for page in PAGES if page != "what_if"])
 @pytest.mark.parametrize("station", range(1, 7))
 def test_every_station_opens_on_every_page(page, station):
     at = open_page(page)
@@ -192,106 +192,6 @@ def test_replay_start_day_resets_position_and_error_table():
         assert table.loc[name, "Model"] == ui.number(expected, 1)
 
 
-def test_what_if_untouched_changes_move_and_reset():
-    at = open_page("what_if")
-    at.session_state["journey_step"] = 6
-    at.run()
-
-    def deltas() -> list[str]:
-        return [m.delta for m in at.metric]
-
-    base = deltas()
-    assert all(d.strip("+−0,. ") == "" for d in base)  # Chưa đổi thì không đổi
-    wind = at.sidebar.slider(key="wi_wind_speed")
-    wind.set_value(min(wind.value + 3, 12.0)).run()
-    assert deltas() != base
-    click(at, "Đặt lại")
-    assert deltas() == base
-
-
-@pytest.mark.parametrize(("hour", "expected"), [(10, 20.6), (16, 156.0)])
-def test_what_if_slider_matches_measurement(hour, expected):
-    at = open_page("what_if")
-    at.session_state["journey_step"] = 6
-    at.run()
-    at.sidebar.date_input(key="day").set_value(date(2021, 6, 30)).run()
-    at.sidebar.slider(key="hour").set_value(hour).run()
-    slider = at.sidebar.slider(key="wi_pm25")
-    assert slider.value == expected
-    assert all(m.delta.strip("+−0,. ") == "" for m in at.metric)  # Không có thay đổi giả
-    slider.set_value(50.0).run()
-    assert any(m.delta.strip("+−0,. ") for m in at.metric)
-    click(at, "Đặt lại")
-    assert at.sidebar.slider(key="wi_pm25").value == expected
-    assert all(m.delta.strip("+−0,. ") == "" for m in at.metric)
-
-
-def test_what_if_step_five_shows_linear_and_both_24_hour_baselines():
-    at = open_page("what_if")
-    at.sidebar.date_input(key="day").set_value(date(2021, 6, 30)).run()
-    at.sidebar.slider(key="hour").set_value(10).run()
-    at.sidebar.segmented_control(key="horizon").set_value(24).run()
-    at.sidebar.slider(key="wi_pm25").set_value(50.0).run()
-    at.session_state["journey_step"] = 5
-    at.run()
-    table = at.dataframe[0].value.set_index("Model")
-    assert "Linear" in table.index
-    for model in ("Giữ số hiện tại", "Số cùng giờ ngày gần nhất"):
-        assert table.loc[model, "PM2.5"] == "20,6 → 50,0"
-
-
-def test_what_if_warns_outside_train_range():
-    at = open_page("what_if")
-    assert data.train_ranges(4)["pm25"][1] == pytest.approx(79.74, abs=0.01)
-    at.sidebar.selectbox(key="station").select(4).run()
-    for value, warned in ((79.0, False), (100.0, True)):
-        at.sidebar.slider(key="wi_pm25").set_value(value).run()
-        assert any("PM2.5" in w.value and "Train" in w.value for w in at.warning) is warned
-
-
-@pytest.mark.parametrize(("station", "day", "hour", "shown", "outside", "bound"), [
-    (2, 25, 0, 4.6, 4.7, "4,58"),
-    (6, 13, 10, 0.2, 0.1, "0,22"),
-])
-def test_what_if_checks_unrounded_wind_until_edited(station, day, hour, shown, outside, bound):
-    at = open_page("what_if")
-    at.session_state["station"] = station
-    at.session_state["day"] = date(2021, 7, day)
-    at.session_state["hour"] = hour
-    at.run()
-    wind = at.sidebar.slider(key="wi_wind_speed")
-    assert wind.value == shown
-    assert not any("Tốc độ gió" in w.value for w in at.warning)
-    wind.set_value(outside).run()
-    assert any("Tốc độ gió" in w.value and bound in w.value for w in at.warning)
-    click(at, "Đặt lại")
-    assert not at.exception
-    assert not any("Tốc độ gió" in w.value for w in at.warning)
-
-
-def test_what_if_sliders_cover_every_test_sample():
-    at = open_page("what_if")
-    samples = pd.read_parquet(ROOT / "data" / "processed" / "samples.parquet")
-    test = samples[samples["split"] == "test"]
-    for name in data.CONDITIONS:
-        slider = at.sidebar.slider(key=f"wi_{name}")
-        assert slider.min <= test[name].min() and test[name].max() <= slider.max
-
-
-def test_what_if_save_scenario():
-    at = open_page("what_if")
-    at.session_state["journey_step"] = 6
-    at.run()
-    wind = at.sidebar.slider(key="wi_wind_speed")
-    wind.set_value(min(wind.value + 3, 12.0)).run()
-    click(at, "Lưu kịch bản")
-    at.text_input(key="scenario_name").set_value("Gió mạnh")
-    next(b for b in at.button if b.label == "Lưu").click().run()
-    assert len(at.session_state["scenarios"]) == 1
-    assert at.session_state["scenarios"][0]["name"] == "Gió mạnh"
-    assert len(at.dataframe[0].value) == 1
-
-
 def test_compare_models_and_r2():
     at = open_page("compare")
     assert len(at.dataframe[0].value) == len(MODELS)
@@ -311,7 +211,6 @@ def test_data_tables():
         (data.observations(4), data.OBSERVATION_COLUMNS),
         (data.forecasts(4), data.FORECAST_COLUMNS),
         (data.metrics(), data.METRIC_COLUMNS),
-        (data.what_if(4, ui.DEFAULT_MOMENT, 1, {}), data.WHAT_IF_COLUMNS),
     ]:
         assert list(table.columns) == columns
     forecast = data.forecasts(4)
@@ -374,58 +273,6 @@ def test_forecast_chart_draws_band_only_at_horizons() -> None:
     assert line["lineStyle"]["type"] == "dashed"
 
 
-def test_what_if_warns_on_unusual_conditions() -> None:
-    at = open_page("what_if")
-    at.session_state["journey_step"] = 6
-    at.run()
-    assert not at.warning
-    at.sidebar.slider(key="wi_rain").set_value(30.0).run()
-    at.sidebar.slider(key="wi_humidity").set_value(30.0).run()
-    texts = [w.value for w in at.warning]
-    assert any("tổ hợp hiếm gặp" in t for t in texts)
-    assert any("ngoài khoảng" in t for t in texts)
-
-
-def test_journey_walks_six_steps():
-    at = open_page("what_if")
-    assert at.session_state["journey_step"] == 1
-    for step in range(2, 7):
-        at = click(at, "Bước tiếp")
-        assert at.session_state["journey_step"] == step
-        assert not at.exception
-    assert next(button for button in at.button if button.label == "Bước tiếp").disabled
-    assert not next(button for button in at.button if button.label == "Lùi").disabled
-
-
-def test_slider_changes_steps_3_to_6_only():
-    at = open_page("what_if")
-
-    def screen(step: int) -> list[str]:
-        at.session_state["journey_step"] = step
-        at.run()
-        assert not at.exception
-        return [table.value.to_string() for table in at.dataframe] + [m.delta for m in at.metric]
-
-    before = {step: screen(step) for step in range(1, 7)}
-    wind = at.sidebar.slider(key="wi_wind_speed")
-    wind.set_value(min(wind.value + 3, 12.0)).run()
-    after = {step: screen(step) for step in range(1, 7)}
-    assert [step for step in range(1, 7) if before[step] != after[step]] == [3, 4, 5, 6]
-
-
-def test_fault_example_opens_step_2():
-    at = open_page("what_if")
-    at.session_state["journey_step"] = 2
-    at = click(at.run(), "Xem ví dụ có lỗi cảm biến")
-    station, moment = data.fault_example()
-    assert not at.exception
-    assert at.session_state["journey_step"] == 2
-    assert (at.session_state["station"], at.session_state["day"], at.session_state["hour"]) == (
-        station, moment.date(), moment.hour,
-    )
-    assert any("62,5 → 21,4" in m.value for m in at.markdown)
-
-
 def test_hour_without_forecast_shows_notice():
     at = open_page()
     at.sidebar.date_input(key="day").set_value(date(2021, 6, 13)).run()
@@ -467,3 +314,9 @@ def test_replay_hour_without_forecast_still_shows_observations():
     at.slider(key="replay_time").set_value(datetime(2021, 6, 13, 5)).run()
     assert not at.exception
     assert position(at) == pd.Timestamp("2021-06-13 05:00")
+
+
+def test_what_if_is_only_the_six_stage_story():
+    at = open_page("what_if")
+    assert not at.exception and len(at.get("iframe")) == 1
+    assert not at.button and not at.sidebar.selectbox and not at.sidebar.slider

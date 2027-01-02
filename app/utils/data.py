@@ -6,21 +6,11 @@ giờ kèm múi giờ TP.HCM; giao diện dùng giờ không kèm múi giờ nê
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from pathlib import Path
 
 import pandas as pd
 from airguard.config import HORIZONS, POLLUTANTS
 from airguard.data.anomalies import fit_thresholds, observations_as_of
-from airguard.journey import (
-    cleaned_day,
-    feature_rows,
-    final_result,
-    find_fault_example,
-    model_guesses,
-    raw_day,
-    scaled_rows,
-)
 
 import streamlit as st
 
@@ -28,7 +18,6 @@ ROOT = Path(__file__).resolve().parents[2]
 OBSERVATIONS_FILE = ROOT / "data" / "processed" / "observations.parquet"
 PREDICTIONS_FILE = ROOT / "reports" / "predictions.parquet"
 METRICS_FILE = ROOT / "reports" / "metrics.csv"
-SAMPLES_FILE = ROOT / "data" / "processed" / "samples.parquet"
 
 # Giờ phát đầu và cuối của tập Test, giống nhau ở mọi trạm để đổi trạm không mất
 # ngày đang chọn. Dừng ở 26/07 vì nhãn +24 giờ phải còn nằm trong Test.
@@ -50,10 +39,7 @@ METRIC_COLUMNS = [
     "coverage",  # Tỉ lệ 0-1 giá trị thật nằm trong khoảng dao động; chỉ model chính có
     "n",  # Số mẫu kiểm thử
 ]  # fmt: skip
-WHAT_IF_COLUMNS = ["pollutant", "base", "value"]
-
-# Các điều kiện chỉnh được ở trang Thử tay; khóa là tên cột trong ``observations``.
-CONDITIONS = ("pm25", "wind_speed", "rain", "temperature", "humidity")
+JOURNEY_FILE = ROOT / "app" / "journey" / "journey.html"
 
 
 def missing_files() -> list[str]:
@@ -67,14 +53,6 @@ def missing_files() -> list[str]:
         names += [f"models/{model}_{horizon}h.joblib" for model in ("tree_multi", "rf_multi", "ridge", "lasso")]
         names += [f"models/{model}_{horizon}h_{p}.joblib" for model in ("rf_single", "svr") for p in POLLUTANTS]
     return [name for name in names if not (ROOT / name).is_file()]
-
-
-@st.cache_data(show_spinner=False)
-def train_ranges(station: int) -> dict[str, tuple[float, float]]:
-    """Khoảng min–max của các biến theo mẫu Train tại một trạm."""
-    rows = pd.read_parquet(SAMPLES_FILE)
-    rows = rows.loc[rows.station.eq(station) & rows.split.eq("train")]
-    return {name: (float(rows[name].min()), float(rows[name].max())) for name in CONDITIONS}
 
 
 @st.cache_data(show_spinner=False)
@@ -107,47 +85,9 @@ def metrics() -> pd.DataFrame:
     return pd.read_csv(METRICS_FILE)[METRIC_COLUMNS]
 
 
-@st.cache_data(show_spinner=False)
-def what_if(
-    station: int,
-    issued_at: pd.Timestamp,
-    horizon: int,
-    conditions: Mapping[str, float],
-) -> pd.DataFrame:
-    """Dự báo gốc và dự báo khi đổi ``conditions``, gọi thẳng các model đã lưu."""
-    return journey(station, issued_at, horizon, conditions)["final"][WHAT_IF_COLUMNS]
-
-
-@st.cache_data(show_spinner=False)
-def journey(
-    station: int, issued_at: pd.Timestamp, horizon: int, conditions: Mapping[str, float]
-) -> dict[str, pd.DataFrame]:
-    """Số liệu của sáu chặng trên trang Thử tay, theo thứ tự xử lý."""
-    raw = raw_day(ROOT, station, issued_at)
-    cleaned = cleaned_day(ROOT, station, issued_at)
-    base, changed = feature_rows(ROOT, station, issued_at, conditions)
-    base_scaled, changed_scaled = scaled_rows(ROOT, base, changed)
-    guesses = model_guesses(ROOT, station, issued_at, horizon, base, changed, conditions)
-    return {
-        "raw": raw.assign(time=raw["time"].dt.tz_localize(None)),
-        "cleaned": cleaned.assign(time=cleaned["time"].dt.tz_localize(None)),
-        "base": base,
-        "changed": changed,
-        "base_scaled": base_scaled,
-        "changed_scaled": changed_scaled,
-        "guesses": guesses,
-        "final": final_result(ROOT, station, issued_at, horizon, guesses),
-    }
-
-
-@st.cache_data(show_spinner=False)
-def fault_example() -> tuple[int, pd.Timestamp] | None:
-    """Tìm giờ Test có phép sửa cảm biến để mở đúng ví dụ trên trang."""
-    example = find_fault_example(ROOT)
-    if example is None:
-        return None
-    station, moment = example
-    return station, pd.Timestamp(moment).tz_localize(None)
+def journey_page() -> str:
+    """Bài trình bày sáu chặng do ``app/journey/build.py`` dựng sẵn. Trang tự theo nền sáng hoặc tối của app."""
+    return JOURNEY_FILE.read_text(encoding="utf-8").replace("<body>", '<body class="embed">', 1)
 
 
 def issue_times(station: int) -> pd.DatetimeIndex:
