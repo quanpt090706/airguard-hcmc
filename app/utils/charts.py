@@ -35,6 +35,7 @@ def forecast_chart(
     *,
     selected: int,
     past: pd.DataFrame | None = None,
+    slide_ms: int | None = None,
 ) -> dict[str, Any]:
     """Số đo đến hiện tại, dự báo tương lai và dự báo cũ đã tới giờ đích.
 
@@ -42,6 +43,10 @@ def forecast_chart(
 
     ``past`` chứa dự báo đã phát hành từ ngày bắt đầu phát lại.
     Số đo bị nghi lỗi trong ``history`` được khoanh lại.
+
+    ``slide_ms`` (trang Phát lại) cho biểu đồ trôi đều sang giờ mới trong chừng ấy
+    mili giây; 0 là nhảy thẳng. Khi đó ``history`` cần dư một giờ ở đầu để mép
+    trái không bị hở lúc đang trôi.
     """
     color = pollutant_color(pollutant)
     now = history["time"].iloc[-1]
@@ -51,6 +56,17 @@ def forecast_chart(
 
     def pairs(xs: Any, ys: Any) -> list[list[Any]]:
         return [[x.isoformat(), chart_value(y)] for x, y in zip(xs, ys, strict=True)]
+
+    def hourly(xs: Any, ys: Any) -> list[Any]:
+        """Như ``pairs``, nhưng khi trôi thì gắn id để ECharts ghép đúng điểm cũ với mới.
+
+        Mỗi giờ giữ id của nó nên chỉ trôi ngang. Điểm ở hiện tại luôn mang id "now"
+        nên đứng yên tại vạch Hiện tại, chỉ lên xuống và kéo đường dài ra từ đó.
+        """
+        data = pairs(xs, ys)
+        if slide_ms is None:
+            return data
+        return [{"id": "now" if x == now else pair[0], "value": pair} for x, pair in zip(xs, data, strict=True)]
 
     def point(horizon: int, pair: list[Any]) -> dict[str, Any]:
         if horizon == selected:
@@ -66,7 +82,7 @@ def forecast_chart(
         {
             "type": "line",
             "name": "Số đo",
-            "data": pairs(history["time"], history[pollutant]),
+            "data": hourly(history["time"], history[pollutant]),
             "showSymbol": False,
             "itemStyle": {"color": theme("textColor")},
             "lineStyle": {"color": theme("textColor"), "width": 2, "opacity": 0.85},
@@ -127,13 +143,16 @@ def forecast_chart(
             past.pollutant.eq(pollutant) & past.horizon.eq(selected)
         ].copy()
         previous["target"] = previous.issued_at + pd.to_timedelta(previous.horizon, unit="h")
-        grid = pd.date_range(max(now - pd.Timedelta(hours=24), history["time"].iloc[0]), now, freq="h")
+        grid = pd.date_range(history["time"].iloc[0], now, freq="h")
         previous = previous.set_index("target")
         values = previous["value"].reindex(grid)
         if values.notna().any():
+            # Chỉ một chấm ở đầu đường; chấm ở mọi giờ sẽ rối mắt khi biểu đồ trôi.
+            *older, head = hourly(grid, values)
+            tip = head if isinstance(head, dict) else {"value": head}
             series.append({
                 "type": "line", "name": "Dự báo trước đó",
-                "data": pairs(grid, values), "symbol": "circle", "symbolSize": 5,
+                "data": [*older, {**tip, "symbol": "circle", "symbolSize": 8}], "symbol": "none",
                 "showSymbol": True, "itemStyle": {"color": color},
                 "lineStyle": {"color": color, "width": 1.5, "type": "dotted"},
             })
@@ -145,6 +164,7 @@ def forecast_chart(
                 "name": "Bất thường",
                 "data": [
                     {
+                        "id": item["time"].isoformat(),
                         "value": [item["time"].isoformat(), round(float(item["value"]), 1)],
                         "label": {"formatter": "Nghi lỗi" if item["confirmed"] else "Cần kiểm tra"},
                     }
@@ -165,7 +185,7 @@ def forecast_chart(
                 "z": 5,
             }
         )
-    return {
+    option: dict[str, Any] = {
         "legend": {**LEGEND, "data": list(dict.fromkeys(s["name"] for s in series if s["type"] == "line"))},
         "grid": {"left": 8, "right": 20, "top": 52, "bottom": 8, "containLabel": True},
         "tooltip": {"trigger": "axis", "valueFormatter": "%.0f µg/m³"},
@@ -180,74 +200,12 @@ def forecast_chart(
         "yAxis": {"type": "value", "min": 0},
         "series": series,
     }
-
-
-def cleaning_chart(raw: pd.DataFrame, cleaned: pd.DataFrame, name: str) -> dict[str, Any]:
-    """Số đo của một biến trước (vàng, nét đứt) và sau khi làm sạch (nét liền)."""
-
-    def line(label: str, rows: pd.DataFrame, color: str, style: str) -> dict[str, Any]:
-        return {
-            "type": "line",
-            "name": label,
-            "data": [[t.isoformat(), chart_value(v)] for t, v in zip(rows["time"], rows[name], strict=True)],
-            "symbolSize": 5,
-            "itemStyle": {"color": color},
-            "lineStyle": {"color": color, "width": 2, "type": style},
-        }
-
-    return {
-        "legend": {**LEGEND, "data": ["Trước", "Sau"]},
-        "grid": {"left": 8, "right": 20, "top": 44, "bottom": 8, "containLabel": True},
-        "tooltip": {"trigger": "axis", "valueFormatter": "%.1f"},
-        "xAxis": {
-            "type": "time",
-            "splitLine": {"show": False},
-            "axisLabel": {"formatter": {"month": "{dd}/{MM}", "day": "{dd}/{MM}", "hour": "{HH}:{mm}"}, "hideOverlap": True},
-        },
-        "yAxis": {"type": "value"},
-        "series": [
-            line("Trước", raw, theme("yellowColor"), "dashed"),
-            line("Sau", cleaned, theme("textColor"), "solid"),
-        ],
-    }
-
-
-def what_if_chart(result: pd.DataFrame) -> dict[str, Any]:
-    """Thanh ngang: dự báo gốc (xám) và giả định (màu của chất) cho từng chất.
-
-    ``result`` là kết quả của ``data.what_if``.
-    """
-    names = [POLLUTANTS[p] for p in result["pollutant"]]
-    label = {
-        "show": True,
-        "position": "right",
-        "formatter": "%.0f",
-        "color": theme("textColor"),
-    }
-    return {
-        "grid": {"left": 8, "right": 36, "top": 8, "bottom": 8, "containLabel": True},
-        "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}, "valueFormatter": "%.0f µg/m³"},
-        "xAxis": {"type": "value", "min": 0, "splitLine": {"show": False}},
-        "yAxis": {"type": "category", "data": names, "inverse": True},
-        "series": [
-            {
-                "type": "bar",
-                "name": "Gốc",
-                "data": [round(float(v), 1) for v in result["base"]],
-                "itemStyle": {"color": theme("grayColor"), "opacity": 0.55},
-                "label": label,
-            },
-            {
-                "type": "bar",
-                "name": "Giả định",
-                "data": [
-                    {"value": round(float(v), 1), "itemStyle": {"color": pollutant_color(p)}}
-                    for p, v in zip(result["pollutant"], result["value"], strict=True)
-                ],
-                "label": label,
-            },
-        ],
-    }
+    if slide_ms is not None:
+        # Cửa sổ rộng cố định quanh hiện tại; tốc độ đều để các nhịp nối liền nhau.
+        day = pd.Timedelta(hours=24)
+        option["xAxis"] |= {"min": (now - day).isoformat(), "max": (now + day).isoformat()}
+        option |= {"animationDurationUpdate": slide_ms, "animationEasingUpdate": "linear"}
+    return option
 
 
 def reduction_chart(frame: pd.DataFrame, horizons: tuple[int, ...], *, as_r2: bool) -> dict[str, Any]:

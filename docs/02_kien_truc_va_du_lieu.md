@@ -136,7 +136,7 @@ Sau khi tạo `samples.parquet` và `metadata.json` theo [quy ước chia tập]
 - [tree_blend_uncertainty.csv](../reports/tree_blend_uncertainty.csv) ghi mức giảm MAE so với Persistence trên Test và khoảng 95% thực nghiệm bằng 2.000 lần lấy mẫu lại theo **ngày** (43 ngày có mẫu, seed 42). Ghép cặp dự báo theo trạm–giờ trước khi lấy mẫu lại. Đây là phép kiểm tra độ nhạy mô tả, không thay thế một tập Test tương lai độc lập.
 - `models/` chứa 15 file Joblib và `tree_manifest.json` (tham số, trọng số kết hợp, phiên bản scikit-learn, số mẫu, thứ tự cột). Thư mục này bị Git bỏ qua và cần tạo lại ở máy chạy app. `data/processed/tree_predictions.parquet` chứa dự báo Validation và Test của ba loại cây, phương án kết hợp và hai baseline trên đúng tập mẫu chung; file cũng không đưa lên Git.
 - [Lượt thử tham số](../reports/tree_tuning.csv), [mức quan trọng của đặc trưng](../reports/tree_feature_importance.csv), [độ rộng khoảng](../reports/tree_intervals.csv) và [chỉ số theo tập/trạm](../reports/tree_metrics.csv) là đầu ra có thể kiểm tra. Feature importance là mức giảm độ hỗn tạp khi chia cây; các đặc trưng trễ và trung bình có tương quan nên không được diễn giải như tác động nhân quả.
-- Hàm `what_if_at` cho RF đa nhiệm và `what_if_blend_at` cho phương án kết hợp trả đúng các cột `pollutant, base, value` cho `app/utils/data.py`. Khi đổi giá trị hiện tại một lượng Δ, ba trung bình 3/6/24 giờ của biến đó đổi Δ/3, Δ/6, Δ/24; các giá trị trễ giữ nguyên. Với `rf_blend`, nhánh Persistence của PM2.5 cũng đổi theo số hiện tại. Trang Thử tay tính từng chặng trong `src/airguard/journey.py`; test kiểm tra kết quả bằng `what_if_blend_at`.
+- Hàm `what_if_at` cho RF đa nhiệm và `what_if_blend_at` cho phương án kết hợp trả đúng các cột `pollutant, base, value`. Khi đổi giá trị hiện tại một lượng Δ, ba trung bình 3/6/24 giờ của biến đó đổi Δ/3, Δ/6, Δ/24; các giá trị trễ giữ nguyên. Với `rf_blend`, nhánh Persistence của PM2.5 cũng đổi theo số hiện tại. Trang Thử tay tính từng chặng trong `src/airguard/journey.py`; test kiểm tra kết quả bằng `what_if_blend_at`.
 
 **Kết quả Test của mô hình cây:** [bảng chi tiết MAE/RMSE/R² và số mẫu theo trạm](../reports/tree_metrics.csv) dùng cùng 3.609 mẫu Test cho mọi model. RF đa nhiệm thuần giảm MAE so với Persistence ở 4/9 cặp mốc–chất; RF kết hợp giảm MAE ở 9/9 cặp khi gộp trạm, nhưng chỉ 48/54 cặp nếu xét riêng từng trạm (trạm 1: 6/9 với 93 mẫu). RF đa nhiệm thuần không thắng RF đơn nhiệm ở phần lớn cặp, vì vậy không được dùng chỉ số của `rf_blend` để tuyên bố lợi thế học đa nhiệm. Test đã được xem trong quá trình phát triển trước khi đổi mốc Train nên các chỉ số sau đây là **kết quả thực nghiệm**, chưa phải phép đánh giá mù độc lập; muốn kết luận tổng quát hóa mạnh hơn cần thêm dữ liệu tương lai chưa dùng để thiết kế.
 
@@ -247,7 +247,7 @@ Lệnh `python -m airguard.models.linear_baseline --test` dùng cùng hệ số 
 - `coverage` là tỉ lệ từ 0 đến 1, có ở mọi model.
 - `predictions.parquet` chỉ chứa phương án `rf_blend`, là model mà trang Dự báo và Phát lại dùng.
 - `reports/intervals.csv` lưu nửa độ rộng khoảng của từng model, mốc và chất; `reports/error_by_hour.csv` lưu MAE của `rf_blend` theo giờ đích.
-- Trang Thử tay gọi thẳng model đã lưu trong `models/` qua `src/airguard/journey.py`.
+- Trang Thử tay hiển thị `app/journey/journey.html`. File này do `app/journey/build.py` dựng sẵn bằng model trong `models/`, qua `src/airguard/journey.py`.
 - Tên cột lấy từ `app/utils/data.py`. Nếu đổi tên, phải sửa cả file đó.
 
 ## 2.6 Tạo kết quả cho dashboard

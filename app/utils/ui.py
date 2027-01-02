@@ -41,11 +41,6 @@ def number_1(value: float) -> str:
     return number(value, 1)
 
 
-def signed(value: float, digits: int = 0) -> str:
-    text = number(value, digits)
-    return text if text.startswith("−") or not text.strip("0,") else f"+{text}"
-
-
 def change(value: float, digits: int = 0) -> str:
     """Ví dụ "tăng 3", "giảm 4" hoặc "không đổi"."""
     text = number(abs(value), digits)

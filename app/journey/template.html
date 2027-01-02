@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirGuard · Thử tay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500..700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400..700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14201B;--mut:#5B6A63;--line:#D5E0DA;--soft:#E9F0EC;--bg:#F7FAF8;--card:#fff;--green:#12705F;--tint:#E6F4F0;
+--on:#fff;--way:#EEF4F1;--soft2:#DDF0EA;--idle:#9DB0A7;--edge:#B4C4BC;--was:#93C9BA;--demo:#FFF0CC;--demot:#7A5300;--real:#EBEEFA;--realt:#3B4CA3;
+--code:#14201B;--code2:#1D2C26;--codeln:#7C9389;--warn:#9A6A00;--red:#B91C1C;
+--serif:'Fraunces',Cambria,'Times New Roman',serif;--sans:'Plus Jakarta Sans','Segoe UI',sans-serif;--mono:'JetBrains Mono',Consolas,monospace}
+.dark{--ink:#EEF3F0;--mut:#A5B1AB;--line:#2B332F;--soft:#1F2522;--bg:#111513;--card:#171C19;--green:#3FB59B;--tint:#17332C;--on:#0B1411;--way:#111513;--soft2:#17332C;--idle:#5F6F67;--edge:#45524B;--was:#2C7564;--demo:#3A2E12;--demot:#EDB03C;--real:#232A45;--realt:#A9B9F5;
+--code:#0C100E;--warn:#EDB03C;--red:#EF6A5A;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;height:100vh;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border:1px solid var(--line);background:var(--card);border-radius:99px;font-weight:600;white-space:nowrap}
+.btn:hover{background:var(--soft)}
+.btn.main{background:var(--green);border-color:var(--green);color:var(--on)}
+.btn.main:hover{background:color-mix(in srgb,var(--green) 86%,var(--ink))}
+.btn:disabled{opacity:.4;cursor:default}
+.btn svg{width:14px;height:14px;fill:currentColor;flex:none}
+header{display:flex;align-items:center;justify-content:space-between;padding:8px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+.brand{font:600 17px var(--serif);display:flex;align-items:center;gap:9px}
+.brand>span{font:500 14px var(--sans);color:var(--mut)}
+.brand svg{width:26px;height:26px}
+.chip i{width:8px;height:8px;border-radius:9px;background:var(--green)}
+#way{background:var(--way);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding-right:24px}
+#map{flex:1;min-width:0}#peek{flex:none;min-width:142px;justify-content:center;background:var(--card)}#peek:hover{background:var(--soft)}
+#tip{position:fixed;z-index:20;max-width:320px;padding:8px 12px;border-radius:10px;background:#14211C;color:#fff;font-size:14px;line-height:1.4;box-shadow:0 8px 24px #0c201a33;opacity:0;visibility:hidden;transition:opacity .15s;pointer-events:none}
+#tip.on{opacity:1;visibility:visible}#tip b{display:block;font:500 12px var(--sans);color:#A9D9CD;margin-bottom:2px}#tip span{font-weight:600}
+#way svg{display:block;width:100%;height:auto;max-width:max(1240px,136vh);margin:auto}
+#way g[role],#way text[role]{cursor:pointer;outline:none}
+#way text{fill:var(--mut);stroke:var(--way)}
+.st rect{fill:transparent;stroke:var(--edge);stroke-width:1.2;stroke-dasharray:4 4}
+.st circle{fill:var(--way);stroke:var(--edge);stroke-width:1.4}.st.done circle{stroke:var(--green);fill:var(--soft2)}#way g:focus-visible>circle{stroke:var(--ink)}
+.st.done rect{stroke:var(--green)}.st.hot rect{fill:var(--soft2);stroke:var(--green);stroke-width:2;stroke-dasharray:none}
+#way .st.hot text,#way .gn.hot,#way .nd.hot text{fill:var(--green);font-weight:700}
+#way .st.done text{fill:var(--green)}
+.dot{fill:var(--idle);stroke:var(--way);stroke-width:2;transition:fill .3s}
+.nd.done .dot,.nd.hot .dot{fill:var(--green)}
+.nd.off .dot{fill:var(--way);stroke:var(--edge);stroke-width:1.5}
+#way .nd.off text,#way .gn.off{fill:var(--idle)}
+#way g:hover>.dot,#way g:focus-visible>.dot{stroke:var(--ink);stroke-width:2}
+#way g:focus-visible>rect{stroke:var(--ink);stroke-width:2}#way .gn:focus-visible,#way .gn:hover{fill:var(--ink)}
+.lit{stroke:var(--green);stroke-width:0;stroke-dasharray:1 1;stroke-dashoffset:1}
+.lit.run{stroke-width:3;stroke-dashoffset:0;transition:stroke-dashoffset .6s ease-out}
+.lit.was{stroke-width:2;stroke-dashoffset:0;stroke:var(--was)}
+.beacon{fill:none;stroke:var(--green);stroke-width:2;transform-box:fill-box;transform-origin:center;pointer-events:none;animation:beat 1.6s ease-out infinite}
+@keyframes beat{from{transform:scale(1);opacity:.8}to{transform:scale(2.3);opacity:0}}
+@media(prefers-reduced-motion:reduce){.beacon{animation:none;transform:scale(1.5)}.lit.run{transition:none}}
+#mode{display:flex;gap:2px;border:1px solid var(--line);background:var(--soft);border-radius:99px;padding:3px;margin-left:10px;color:var(--mut);font:600 13px var(--sans);cursor:pointer}
+#mode span{font:inherit;color:inherit;padding:5px 12px;border-radius:99px;white-space:nowrap;display:block}
+#mode em{font:500 12px var(--mono);opacity:.8;margin-left:3px}
+#mode .on{background:var(--green);color:var(--on)}
+.head{display:flex;align-items:end;justify-content:space-between;gap:24px;padding:10px 24px}
+.head small{color:var(--green);font-weight:600;font-size:13px}
+h1{font:600 25px/1.2 var(--serif);margin:1px 0 0;text-wrap:balance;letter-spacing:-.01em}
+.ctl{display:flex;gap:8px;flex:none}
+#cols{display:grid;grid-template-columns:var(--a,27fr) 12px var(--b,48fr) 12px var(--c,25fr);padding:0 24px;min-height:0}
+.pane{border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-width:0;min-height:0}
+.grip{cursor:col-resize;display:grid;place-items:center;touch-action:none}
+.grip::after{content:"";width:4px;height:38px;border-radius:9px;background:var(--line)}
+.grip:hover::after,.grip:focus-visible::after{background:var(--green)}
+/* code */
+#code{background:var(--code);color:#DCE8E2}
+#code .top{padding:12px 14px 10px;border-bottom:1px solid #2A3D35}
+#code .path{font:12px var(--mono);color:#9DB5AA;overflow-wrap:anywhere}
+.nav{display:flex;gap:6px;margin-top:8px}
+.nav button,.nav select{background:var(--code2);border:1px solid #314840;color:#E6F4F0;border-radius:8px;height:32px}
+.nav button{width:34px}
+.nav select{flex:1;min-width:0;font:600 12.5px var(--mono);padding:0 8px}
+#src{flex:1;overflow:auto;padding:10px 0;font:12.5px/1.65 var(--mono);scrollbar-color:#3A5248 transparent;scrollbar-width:thin}
+#src div{display:grid;grid-template-columns:44px 1fr;padding-right:12px;border-left:3px solid transparent;transition:background .35s,border-color .35s,opacity .35s}
+#src div>span:first-child{color:var(--codeln);text-align:right;padding-right:12px;user-select:none}
+#src div>span:last-child{white-space:pre-wrap;overflow-wrap:anywhere;padding-left:var(--in);text-indent:calc(-1*var(--in) + var(--in0))}
+#src.has div{opacity:.72}
+#src div.on{background:#1F4A3E;border-color:#5BD1B2;opacity:1}
+#src i{font-style:normal}#src .k{color:#8FD6C2}#src .s{color:#E9C48B}#src .c{color:#8AA096}#src .n{color:#F0A67B}#src b{color:#fff}
+#code .bot{padding:9px 14px;border-top:1px solid #2A3D35;font-size:12.5px;color:#9DB5AA;display:flex;justify-content:space-between;gap:10px}
+#code a{color:#8FE0C8}
+/* visual */
+#vis{background:var(--card);border:1px solid var(--line)}
+#vis .top{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;gap:10px}
+.cap{font-weight:600;font-size:13px}
+#kind{border-radius:99px;padding:4px 12px;font-size:12.5px;font-weight:600;background:var(--tint);color:var(--green);transition:background .3s,color .3s;white-space:nowrap}
+#kind.real{background:var(--real);color:var(--realt)}#kind.demo{background:var(--demo);color:var(--demot)}
+#stage{flex:1;min-height:0;position:relative}
+#stage>svg{position:absolute;inset:0;width:100%;height:100%;font-family:var(--sans)}
+#stage .tap{position:absolute;inset:0;border:0;background:none;width:100%;display:grid;place-items:center}
+#stage .tap span{display:grid;place-items:center;width:74px;height:74px;border-radius:99px;background:var(--green);color:var(--on);transition:transform .2s;box-shadow:0 8px 30px #12705f40}
+#stage .tap:hover span{transform:scale(1.06)}
+#stage .tap svg{width:28px;height:28px;fill:var(--on);margin-left:4px}
+#stage .tap.off{display:none}
+#try{position:absolute;left:3%;right:3%;bottom:2%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:none;grid-template-columns:auto 1fr auto;gap:12px;align-items:center}
+#try.on{display:grid}
+#try select{height:34px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 8px;font-weight:600}
+#try input{accent-color:var(--green);width:100%}
+#try output{font:600 15px var(--mono);min-width:88px;text-align:right}
+.bar{display:flex;align-items:center;gap:10px;padding:8px 14px 10px;border-top:1px solid var(--line)}
+.bar button{border:0;background:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center}
+.bar button:hover{background:var(--soft)}
+.bar svg{width:16px;height:16px;fill:var(--ink)}
+#track{flex:1;height:26px;position:relative;cursor:pointer;display:flex;gap:3px;align-items:center;touch-action:none}
+#track span{height:6px;border-radius:9px;background:var(--line);overflow:hidden;position:relative}
+#track span i{position:absolute;inset:0;background:var(--green);transform-origin:left;transform:scaleX(0)}
+#clock{font:12.5px var(--mono);color:var(--mut);min-width:82px;text-align:right}
+#speed{width:auto!important;padding:0 8px;font:600 13px var(--mono)}
+/* lời */
+#say{background:var(--card);border:1px solid var(--line)}
+#say .top{padding:12px 16px 6px}
+#talk{flex:1;overflow:auto;padding:4px 16px 12px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#talk button{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;border-radius:12px;padding:10px 12px;margin:0 0 4px;line-height:1.55;color:var(--mut);opacity:.82;transition:background .35s,opacity .35s,color .35s;font-size:14.5px;text-wrap:pretty}
+#talk button:hover{opacity:1}
+#talk button.on{background:var(--tint);border-color:color-mix(in srgb,var(--green) 45%,var(--card));color:var(--ink);opacity:1}
+#talk button.past{opacity:.68}
+#note{margin:0 12px 12px;border-radius:12px;background:var(--soft);padding:12px 14px;font-size:14px;max-height:0;padding-block:0;overflow:hidden;opacity:0;transition:max-height .6s,opacity .6s,padding .6s}
+#note.on{max-height:300px;padding-block:12px;opacity:1;overflow:auto}
+#note b{display:block;font:600 15px var(--serif);margin-bottom:3px}
+footer{display:flex;justify-content:space-between;align-items:center;padding:9px 24px}
+#pips{display:flex;gap:7px;align-items:center;color:var(--mut);font-size:13.5px}
+#pips button{width:10px;height:10px;border-radius:9px;border:0;background:#B9C8C1;padding:0;position:relative}
+#pips button::after{content:"";position:absolute;inset:-8px -3px}
+#pips button.on{background:var(--green);width:26px}
+#pips button.done{background:#5BB3A0}
+dialog{border:0;background:var(--card);border-radius:18px;padding:24px;max-width:680px;width:92vw;color:inherit;box-shadow:0 30px 80px #0c201a40}
+dialog::backdrop{background:#14201b80}
+dialog h2{font:600 22px var(--serif);margin:0 0 4px}
+dialog p{margin:0 0 16px;color:var(--mut)}
+.pick{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.pick button{text-align:left;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:16px;line-height:1.5}
+.pick button:hover{border-color:var(--green)}
+.pick b{display:block;font-size:15.5px}
+.pick em{font:normal 12.5px var(--mono);color:var(--mut);display:block;margin:2px 0 8px}
+@media(max-width:1000px){body{height:auto;overflow:auto;display:block}#way{display:block;padding:0}#map{overflow-x:auto}#way svg{min-width:900px}#peek{margin:4px 16px 10px auto;display:flex}.head{flex-direction:column;align-items:stretch}.ctl{flex-wrap:wrap}
+#cols{display:flex;flex-direction:column;gap:12px;padding:0 16px}.grip{display:none}#vis{order:-1}#say{order:0}#code{order:1;max-height:420px}#stage{aspect-ratio:72/50;flex:none}header{gap:10px}.brand{white-space:nowrap}.brand>span{display:none}#mode em{display:none}header{flex-wrap:wrap}header>div:last-child{min-width:0}#scn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}.pick{grid-template-columns:1fr}header,.head,footer{padding-inline:16px}}
+/* Trong app: hòa vào nền trang, app đã có logo và thanh tab */
+.embed .brand{font-size:0;gap:0}.embed .brand>svg,.embed .brand>span,.embed footer{display:none}.embed #mode{margin-left:0}
+.embed{--way:var(--bg)}.embed header{background:none;border:0;padding-block:4px}.embed #way{border:0}
+.embed{grid-template-rows:auto auto auto minmax(0,1fr)}.embed #cols{padding-bottom:16px}.dark #code{border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<script>
+// Theo nền sáng hoặc tối của app. Streamlit đổi nền ngay trên trình duyệt nên phải tự theo dõi.
+const appRoot = parent === window ? null : parent.document.querySelector(".stApp");
+const followApp = () => appRoot && document.body.classList.toggle("dark", parent.getComputedStyle(appRoot).colorScheme === "dark");
+followApp();
+</script>
+<header>
+  <div class="brand"><svg viewBox="0 0 26 26"><rect width="26" height="26" rx="8" fill="#12705F"/><path d="M7 15.500c2-4 4-6 6-6s3 2 6 1M7 19c3-3 5-3.500 7-3s3 .5 5-.5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>AirGuard <span>/ Thử tay</span><button id="mode"></button></div>
+  <div style="display:flex;gap:8px"><button class="btn chip" id="scn"><i></i>Dữ liệu mô phỏng</button><button class="btn" id="full" aria-label="Toàn màn hình"><svg viewBox="0 0 16 16"><path d="M1 6V1h5v2H3v3zM10 1h5v5h-2V3h-3zM3 10v3h3v2H1v-5zM13 10h2v5h-5v-2h3z"/></svg></button></div>
+</header>
+<div id="way"><div id="map"></div><button class="btn" id="peek"></button></div>
+<div id="tip" role="tooltip"></div>
+<div class="head"><div><small id="stagename"></small><h1 id="q"></h1></div>
+  <div class="ctl"><button class="btn" id="back">Lùi</button><button class="btn" id="again">Chạy lại</button><button class="btn main" id="play"></button><button class="btn" id="next">Bước tiếp</button></div></div>
+<main id="cols">
+  <section class="pane" id="code" aria-label="Mã nguồn"><div class="top"><div class="cap">Source code</div><div class="path" id="path"></div><div class="nav"><button id="fprev" aria-label="Hàm trước">‹</button><select id="fsel" aria-label="Chọn hàm"></select><button id="fnext" aria-label="Hàm sau">›</button></div></div><div id="src"></div><div class="bot"><span id="range"></span><a id="git" target="_blank" rel="noopener">Xem trên GitHub</a></div></section>
+  <div class="grip" tabindex="0" role="separator" aria-label="Kéo để đổi độ rộng cột code" data-g="a"></div>
+  <section class="pane" id="vis" aria-label="Hình mô phỏng"><div class="top"><div class="cap">Visual workspace</div><div id="kind"></div></div>
+    <div id="stage"><div id="try"><select aria-label="Điều kiện cần đổi"></select><input type="range" aria-label="Giá trị"><output></output></div><button class="tap" id="tap" aria-label="Phát"><span><svg viewBox="0 0 16 16"><path d="M3 1l12 7-12 7z"/></svg></span></button></div>
+    <div class="bar"><button id="mini" aria-label="Phát hoặc dừng"></button><div id="track"></div><div id="clock"></div><button id="speed" aria-label="Tốc độ">1×</button></div></section>
+  <div class="grip" tabindex="0" role="separator" aria-label="Kéo để đổi độ rộng cột lời" data-g="c"></div>
+  <section class="pane" id="say" aria-label="Lời thuyết trình"><div class="top cap">Nhóm trả lời</div><div id="talk"></div><div id="note"></div></section>
+</main>
+<footer><button class="btn" id="sprev">Chặng trước</button><div id="pips"></div><button class="btn" id="snext">Chặng sau</button></footer>
+<dialog id="dlg"><h2>Ngày mô phỏng này có gì?</h2><p>24 giờ số đo được dựng sẵn để gặp đủ các trường hợp cần xử lý. Chỉ số đầu vào là giả, còn ngưỡng, code xử lý và model đều là thật. Điểm đánh giá lấy từ tập Test thật.</p><div class="pick" id="pick"></div></dialog>
+<script>
+const DATA=/*DATA*/null;
+const CODE=/*CODE*/null;
+/*player.js*/
+/*timeline.js*/
+/*scenes.js*/
+start();
+</script>
+</body>
+</html>

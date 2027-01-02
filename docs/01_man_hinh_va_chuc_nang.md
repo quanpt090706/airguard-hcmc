@@ -63,31 +63,23 @@ Dashboard có bốn màn hình, chuyển qua lại bằng thanh tab phía trên.
 
 ## 1.4 Thử tay
 
-Trang này theo **một dòng dữ liệu** qua sáu chặng, từ số đo đến dự báo. Mỗi chặng ghi việc đang làm, số liệu trước và sau, file code và lúc chạy.
+Trang là **bài trình bày sáu chặng**, chạy như video: code thật bên trái, hoạt ảnh ở giữa, lời giải thích bên phải. Trang không có bộ chọn trạm nên sidebar được ẩn.
 
-![Màn hình Thử tay ở chặng 6 với 7 chức năng được đánh số](assets/man-hinh/04-thu-tay.png)
+![Màn hình Thử tay ở câu về lỗi cảm biến](assets/man-hinh/04-thu-tay.png)
 
-| Số | Chức năng | Mô tả |
-| --- | --- | --- |
-| 1 | Chọn dữ liệu | Trạm, ngày, giờ và mốc dự báo, dùng chung với màn Dự báo. |
-| 2 | Điều kiện giả định | Thanh trượt cho PM2.5 hiện tại, tốc độ gió, lượng mưa, nhiệt độ và độ ẩm. Mỗi thanh bắt đầu và đặt lại về số đo thật, làm tròn một chữ số thập phân. Kéo thanh làm đổi chặng 3 đến 6; chặng 1 và 2 là số đo thật nên giữ nguyên. |
-| 3 | Thanh sáu chặng | Bấm thẳng vào một chặng, hoặc dùng **Lùi** và **Bước tiếp**. |
-| 4 | Cách tính kết quả | Số cuối, chênh lệch so với dự báo gốc, phép trộn Random Forest với baseline, khoảng 80% và số thật sau đó. Số thật chỉ hiện khi chưa đổi điều kiện. |
-| 5 | Biểu đồ gốc và giả định | Thanh xám là dự báo gốc, thanh màu là dự báo giả định. |
-| 6 | Điều đã thay đổi và lưu kịch bản | Liệt kê các điều kiện đã kéo và lưu kết quả vào bảng để so sánh. Bảng mất khi tải lại trang. |
-| 7 | Đặt lại | Đưa mọi thanh về số đo thật. |
-
-| Chặng | Người xem thấy gì |
+| Chức năng | Mô tả |
 | --- | --- |
-| 1. Dữ liệu vào | Số đo của trạm và thời tiết là hai bảng riêng, ghép thành một bảng 24 giờ. |
-| 2. Làm sạch | Đường trước và sau khi sửa, kèm từng ô đã đổi. Bấm **Xem ví dụ có lỗi cảm biến** để mở một giờ có số đo bị sửa. |
-| 3. Đặc trưng | 24 giờ thành một dòng 63 con số. Kéo thanh thì ô bị đổi hiện dạng "cũ → mới". |
-| 4. Chuẩn hóa | Cùng một đặc trưng ở đơn vị gốc và sau khi đưa về thang chung. |
-| 5. Model đoán | Dự báo của từng model, gồm Linear Regression, cho ba chất. Linear nhận 63 đặc trưng gốc và tự chuẩn hóa bên trong. |
-| 6. Kết quả | Phép trộn ra con số cuối cùng, như ảnh trên. |
+| Rút gọn / Đầy đủ | 8 câu hỏi (khoảng 4 phút rưỡi) hoặc đủ 27 câu (gần 16 phút). |
+| Timeline | Mỗi câu hỏi một chấm. Rê chuột để xem câu hỏi, bấm để nhảy tới. Nút ở cuối chuyển giữa timeline chính và timeline chi tiết của chặng. |
+| Lùi, Chạy lại, Chạy, Bước tiếp | Điều khiển bài trình bày. Phím cách để chạy hoặc dừng, mũi tên trái và phải để chuyển đoạn. |
+| Dữ liệu mô phỏng | Cho biết ngày mô phỏng có những trường hợp nào, bấm để tới câu xử lý trường hợp đó. |
+| Nhãn ở góc khung hình | **Ngày mô phỏng**, **Số liệu thật** hoặc **Hình minh họa**, cho biết số đang xem từ đâu ra. |
+| Thử điều kiện | Ở câu cuối, kéo thanh để xem dự báo đổi theo PM2.5, gió, mưa, nhiệt độ hoặc độ ẩm. |
 
-![Chặng 2: số đo 62,5 lúc 08:00 bị nghi lỗi và được thay bằng 21,4](assets/man-hinh/05-thu-tay-lam-sach.png)
+**Dữ liệu mô phỏng.** 24 giờ đầu vào là số dựng sẵn trong `app/journey/mock_day.py`, có đủ ba trường hợp: ô trống lúc 02:00, lỗi cảm biến lúc 14:00 và đỉnh PM2.5 được giữ lúc 20:00. Ngưỡng, code xử lý và model đều là thật. Ngày mô phỏng không có số thật để chấm, nên mọi con số về sai số lấy từ tập Test, và câu về dự báo sai dùng một ca thật ở trạm 3.
 
-Trong ảnh trên có hai đỉnh nhưng chỉ sửa một. Đỉnh 08:00 (21,4 → 62,5 → 19,3) về gần mức cũ ngay giờ sau nên bị nghi lỗi. Đỉnh 15:00 (13,8 → 71,6 → 24,7) vẫn cách mức cũ 10,9, vượt dung sai 3,3 học từ Train, nên chưa đủ căn cứ và được giữ.
+![Ba trường hợp có trong ngày mô phỏng](assets/man-hinh/05-thu-tay-lam-sach.png)
 
-App hiện **cảnh báo vàng** khi một giá trị nằm ngoài min–max của các mẫu Train tại trạm đó, hoặc khi tổ hợp điều kiện hiếm gặp (có mưa mà độ ẩm dưới 60%). Cảnh báo cũng có thể xuất hiện với số đo thật không đổi. Khi đó dự báo kém tin cậy.
+Số liệu được dựng trước vào `app/journey/journey.html`. Sau khi huấn luyện lại model hoặc sửa file trong `app/journey`, chạy lại `python app/journey/build.py`.
+
+Bản tính tay trên 10 dòng dữ liệu nằm ở [notebooks/02_chay_tay_10_dong.ipynb](../notebooks/02_chay_tay_10_dong.ipynb).

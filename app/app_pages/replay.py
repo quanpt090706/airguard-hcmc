@@ -15,6 +15,20 @@ DEFAULT_POSITION = ui.DEFAULT_MOMENT
 HOUR = pd.Timedelta(hours=1)
 
 
+def slide_ms(pos: pd.Timestamp, interval: float) -> int:
+    """Thời gian trôi của biểu đồ: trọn một nhịp khi đi một giờ, 0 khi nhảy xa.
+
+    Chỉ tính lại khi vị trí đổi, để bấm Tạm dừng giữa nhịp không làm biểu đồ giật.
+    """
+    state = st.session_state
+    last, duration = state.get("replay_slide", (None, 0))
+    if pos != last:
+        near = last is not None and abs(pos - last) <= HOUR
+        duration = round(1000 * interval) if near else 0
+        state["replay_slide"] = (pos, duration)
+    return duration
+
+
 def go_to_start() -> None:
     """Đổi ngày bắt đầu thì đưa vị trí về 00:00 của ngày đó."""
     st.session_state["replay_time"] = pd.Timestamp(st.session_state["replay_start"]).to_pydatetime()
@@ -94,7 +108,14 @@ def replay_view(station: int, start: pd.Timestamp, end: pd.Timestamp, horizon: i
             )
         )
         st.echarts_chart(
-            charts.forecast_chart(history, forecast, pollutant, selected=horizon, past=past),
+            charts.forecast_chart(
+                data.history(station, pos, hours=25),  # Dư một giờ để trôi ra khỏi mép trái
+                forecast,
+                pollutant,
+                selected=horizon,
+                past=past,
+                slide_ms=slide_ms(pos, interval),
+            ),
             height=CHART_HEIGHT,
             alt=f"{POLLUTANTS[pollutant]}: số đo đến hiện tại, dự báo tương lai và dự báo trước đó đã tới giờ đích",
         )

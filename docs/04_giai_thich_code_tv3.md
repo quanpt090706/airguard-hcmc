@@ -21,7 +21,7 @@ reports/predictions.parquet, metrics.csv
    │
 app/utils/data.py ──► bốn trang trong app/app_pages/
    ▲
-journey.py (tính lại sáu chặng cho trang Thử tay)
+app/journey/journey.html (bài trình bày trang Thử tay, build.py dựng sẵn từ journey.py)
 ```
 
 ## 4.2 Cách tổ chức code
