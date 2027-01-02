@@ -140,6 +140,31 @@ def test_replay_chart_hides_future_measurements(monkeypatch):
             assert [target, 19.9] in points["Dự báo"]
 
 
+def test_replay_chart_slides_between_hours():
+    station, now = 4, pd.Timestamp("2021-06-19 10:00")
+
+    def measured(moment):
+        option = charts.forecast_chart(
+            data.history(station, moment, hours=25),
+            data.forecast_at(station, moment),
+            "pm25",
+            selected=1,
+            past=data.forecasts(station),
+            slide_ms=500,
+        )
+        return option, {p["id"]: p["value"] for p in option["series"][0]["data"]}
+
+    option, before = measured(now)
+    _, after = measured(now + pd.Timedelta(hours=1))
+    assert option["animationDurationUpdate"] == 500
+    assert pd.Timestamp(option["xAxis"]["max"]) - pd.Timestamp(option["xAxis"]["min"]) == pd.Timedelta(hours=48)
+    # Giờ cũ giữ nguyên id và giá trị; "now" của nhịp trước thành một giờ bình thường.
+    shared = (before.keys() & after.keys()) - {"now"}
+    assert len(shared) == 24
+    assert all(before[key] == after[key] for key in shared)
+    assert after[now.isoformat()] == before["now"]
+
+
 def test_replay_mae_uses_only_targets_reached_by_clock():
     at = open_page("replay")
     start = pd.Timestamp("2021-06-30")
